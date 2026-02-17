@@ -493,3 +493,151 @@ def format_finding(data: dict, target: str | None, notes: str | None) -> str:
         lines.append("")
 
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Exploit browse
+# ---------------------------------------------------------------------------
+
+def format_exploit_search(data: dict) -> str:
+    """Format exploit browse/search results."""
+    total = data.get("total", 0)
+    page = data.get("page", 1)
+    total_pages = data.get("total_pages", 0)
+    items = data.get("items", [])
+
+    if total == 0:
+        return "No exploits found matching the filters."
+
+    lines = [f"Found {total:,} exploits (page {page}/{total_pages}):\n"]
+    for e in items:
+        stars = e.get("github_stars")
+        star_str = f"★{stars}" if stars is not None else ""
+        src = e.get("source", "?")
+        lang = e.get("language") or ""
+        llm = e.get("llm_classification") or ""
+        name = e.get("source_id") or f"exploit-{e.get('id', '?')}"
+        cve = e.get("cve_id") or "no-CVE"
+        sev = (e.get("severity_label") or "?").upper()
+        cvss = e.get("cvss_v3_score")
+        cvss_str = f"CVSS:{cvss:.1f}" if cvss is not None else ""
+
+        lines.append(f"  {star_str:>6}  {src:<12} {name}")
+        lines.append(f"         {cve}  {sev}  {cvss_str}  [{lang}] {llm}")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Authors
+# ---------------------------------------------------------------------------
+
+def format_authors_list(data: dict) -> str:
+    """Format authors index."""
+    total = data.get("total", 0)
+    items = data.get("items", [])
+
+    if total == 0:
+        return "No authors found."
+
+    lines = [f"Exploit Authors ({total:,} total):\n"]
+    for a in items:
+        handle = f" (@{a['handle']})" if a.get("handle") else ""
+        lines.append(f"  {a['name']:30}  {a['exploit_count']:>4} exploits{handle}")
+
+    return "\n".join(lines)
+
+
+def format_author_detail(data: dict) -> str:
+    """Format author profile."""
+    name = data.get("name", "?")
+    handle = data.get("handle")
+    count = data.get("exploit_count", 0)
+    since = (data.get("first_seen_at") or "?")[:10]
+    exploits = data.get("exploits", [])
+
+    lines = [
+        f"Author: {name}" + (f" (@{handle})" if handle else ""),
+        f"Exploits: {count}  |  Active since: {since}",
+        "",
+    ]
+
+    if exploits:
+        lines.append("Exploits:")
+        for e in exploits:
+            stars = e.get("github_stars")
+            star_str = f"★{stars}" if stars is not None else ""
+            cve = e.get("cve_id") or "no-CVE"
+            name_str = e.get("source_id") or f"exploit-{e.get('id', '?')}"
+            llm = e.get("llm_classification") or ""
+            lines.append(f"  {star_str:>6}  {cve}  {name_str}  {llm}")
+    else:
+        lines.append("No exploits found.")
+
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# CWE
+# ---------------------------------------------------------------------------
+
+def format_cwe_list(data: dict) -> str:
+    """Format CWE index."""
+    items = data.get("items", [])
+    if not items:
+        return "No CWE data available."
+
+    lines = [f"CWE Categories ({data.get('total', len(items))} with vulnerabilities):\n"]
+    for c in items[:30]:
+        label = c.get("short_label") or c.get("name", "?")[:40]
+        lines.append(f"  {c['cwe_id']:>8}  {c['vuln_count']:>6} vulns  {label}")
+
+    if len(items) > 30:
+        lines.append(f"  ... and {len(items) - 30} more")
+
+    return "\n".join(lines)
+
+
+def format_cwe_detail(data: dict) -> str:
+    """Format CWE detail."""
+    lines = [
+        f"{data['cwe_id']}: {data['name']}",
+    ]
+    if data.get("short_label"):
+        lines.append(f"Short label: {data['short_label']}")
+    if data.get("likelihood"):
+        lines.append(f"Exploit likelihood: {data['likelihood']}")
+    lines.append(f"Vulnerabilities: {data.get('vuln_count', 0):,}")
+
+    parent = data.get("parent_cwe")
+    if parent:
+        lines.append(f"Parent: {parent['cwe_id']} ({parent['name']})")
+
+    if data.get("description"):
+        desc = data["description"][:500]
+        if len(data["description"]) > 500:
+            desc += "..."
+        lines.append(f"\nDescription:\n{desc}")
+
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Vendors
+# ---------------------------------------------------------------------------
+
+def format_vendors_list(data: dict) -> str:
+    """Format vendors index."""
+    items = data.get("items", [])
+    if not items:
+        return "No vendor data available."
+
+    lines = [f"Top Vendors ({data.get('total', len(items))} total):\n"]
+    for v in items[:30]:
+        lines.append(f"  {v['vendor']:30}  {v['vuln_count']:>5} vulns")
+
+    if len(items) > 30:
+        lines.append(f"  ... and {len(items) - 30} more")
+
+    return "\n".join(lines)

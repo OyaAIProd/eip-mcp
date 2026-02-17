@@ -95,3 +95,47 @@ def get_health() -> dict[str, Any]:
     with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
         resp = c.get(_url("/api/v1/health"))
     return _handle(resp)
+
+
+def search_exploits(params: dict[str, Any]) -> dict[str, Any]:
+    """Search/browse exploits with filters."""
+    clean = {k: v for k, v in params.items() if v is not None}
+    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
+        resp = c.get(_url("/api/v1/exploits"), params=clean)
+    return _handle(resp)
+
+
+def list_authors(params: dict[str, Any]) -> dict[str, Any]:
+    """List exploit authors."""
+    clean = {k: v for k, v in params.items() if v is not None}
+    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
+        resp = c.get(_url("/api/v1/authors"), params=clean)
+    return _handle(resp)
+
+
+def get_author(name: str) -> dict[str, Any]:
+    """Get author profile with their exploits."""
+    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
+        resp = c.get(_url(f"/api/v1/authors/{name}"))
+    return _handle(resp)
+
+
+def list_cwes() -> dict[str, Any]:
+    """List CWE categories with vuln counts."""
+    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
+        resp = c.get(_url("/api/v1/cwe"))
+    return _handle(resp)
+
+
+def get_cwe(cwe_id: str) -> dict[str, Any]:
+    """Get CWE detail."""
+    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
+        resp = c.get(_url(f"/api/v1/cwe/{cwe_id}"))
+    return _handle(resp)
+
+
+def list_vendors() -> dict[str, Any]:
+    """List vendors with vuln counts."""
+    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
+        resp = c.get(_url("/api/v1/vendors"))
+    return _handle(resp)

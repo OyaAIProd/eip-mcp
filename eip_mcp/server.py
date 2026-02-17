@@ -140,6 +140,93 @@ TOOLS = [
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
+        name="search_exploits",
+        description=(
+            "Search and browse exploits across the entire platform. Filter by source "
+            "(github, metasploit, exploitdb, nomisec, trickest), language (python, ruby, etc.), "
+            "LLM classification (working_poc, trojan, suspicious, scanner, stub, writeup), "
+            "author name, minimum GitHub stars, or code availability. "
+            "Use this to find trojans ('llm_classification=trojan'), list all Metasploit modules "
+            "('source=metasploit'), or find popular Python exploits ('language=python, min_stars=50')."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "source": {"type": "string", "description": "Filter by source: github, metasploit, exploitdb, nomisec, trickest, ghsa"},
+                "language": {"type": "string", "description": "Filter by language: python, ruby, go, c, etc."},
+                "llm_classification": {"type": "string", "description": "Filter by LLM classification: working_poc, trojan, suspicious, scanner, stub, writeup, tool"},
+                "author": {"type": "string", "description": "Filter by author name"},
+                "min_stars": {"type": "integer", "description": "Minimum GitHub stars"},
+                "has_code": {"type": "boolean", "description": "Only exploits with downloadable code"},
+                "sort": {"type": "string", "enum": ["newest", "stars_desc"], "description": "Sort order"},
+                "per_page": {"type": "integer", "description": "Results per page (1-25, default: 10)"},
+            },
+        },
+    ),
+    types.Tool(
+        name="list_authors",
+        description=(
+            "List exploit authors/researchers ranked by exploit count. Returns the top "
+            "security researchers with their exploit counts and handles. "
+            "Use this when asked 'who are the top exploit authors?' or 'who writes the most exploits?'"
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "per_page": {"type": "integer", "description": "Results per page (1-50, default: 25)"},
+            },
+        },
+    ),
+    types.Tool(
+        name="get_author",
+        description=(
+            "Get an exploit author's profile with all their exploits. Returns author name, "
+            "handle, total exploit count, activity start date, and a paginated list of their "
+            "exploits with CVE context. Use this when asked about a specific researcher "
+            "like 'show me all exploits by Chocapikk'."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "author_name": {"type": "string", "description": "Author name (e.g. 'Chocapikk')"},
+            },
+            "required": ["author_name"],
+        },
+    ),
+    types.Tool(
+        name="list_cwes",
+        description=(
+            "List CWE (Common Weakness Enumeration) categories ranked by vulnerability count. "
+            "Returns CWE IDs, names, short labels, exploit likelihood, and how many CVEs "
+            "have that weakness. Use this when asked 'what are the most common vulnerability types?'"
+        ),
+        inputSchema={"type": "object", "properties": {}},
+    ),
+    types.Tool(
+        name="get_cwe",
+        description=(
+            "Get details for a specific CWE including full name, description, exploit "
+            "likelihood, parent CWE, and total vulnerability count. "
+            "Example: cwe_id='CWE-79' returns details about Cross-Site Scripting."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "cwe_id": {"type": "string", "description": "CWE identifier (e.g. 'CWE-79' or '79')"},
+            },
+            "required": ["cwe_id"],
+        },
+    ),
+    types.Tool(
+        name="list_vendors",
+        description=(
+            "List software vendors ranked by vulnerability count. Returns the top 200 "
+            "vendors with their total CVE counts. Use this when asked 'which vendors have "
+            "the most vulnerabilities?' or to understand the threat landscape by vendor."
+        ),
+        inputSchema={"type": "object", "properties": {}},
+    ),
+    types.Tool(
         name="audit_stack",
         description=(
             "Audit a technology stack for exploitable vulnerabilities. Accepts a "
@@ -227,6 +314,18 @@ def _dispatch(name: str, args: dict[str, Any]) -> str:
         return _tool_stats()
     elif name == "check_health":
         return _tool_health()
+    elif name == "search_exploits":
+        return _tool_search_exploits(args)
+    elif name == "list_authors":
+        return _tool_list_authors(args)
+    elif name == "get_author":
+        return _tool_get_author(args)
+    elif name == "list_cwes":
+        return _tool_list_cwes()
+    elif name == "get_cwe":
+        return _tool_get_cwe(args)
+    elif name == "list_vendors":
+        return _tool_list_vendors()
     elif name == "audit_stack":
         return _tool_audit_stack(args)
     elif name == "generate_finding":
@@ -319,6 +418,78 @@ def _tool_stats() -> str:
 def _tool_health() -> str:
     data = api_client.get_health()
     return formatters.format_health(data)
+
+
+# ---------------------------------------------------------------------------
+# Browse tool handlers (new endpoints)
+# ---------------------------------------------------------------------------
+
+def _tool_search_exploits(args: dict) -> str:
+    params: dict[str, Any] = {}
+    if args.get("source"):
+        params["source"] = validators._clean_string(args["source"], max_len=20)
+    if args.get("language"):
+        params["language"] = validators._clean_string(args["language"], max_len=40)
+    if args.get("llm_classification"):
+        params["llm_classification"] = validators._clean_string(args["llm_classification"], max_len=20)
+    if args.get("author"):
+        params["author"] = validators.validate_query(args["author"])
+    if args.get("min_stars") is not None:
+        val = int(args["min_stars"])
+        if val < 0:
+            raise ValidationError("min_stars must be >= 0")
+        params["min_stars"] = val
+    if args.get("has_code") is not None:
+        params["has_code"] = args["has_code"]
+    if args.get("sort"):
+        s = args["sort"]
+        if s not in ("newest", "stars_desc"):
+            raise ValidationError("sort must be 'newest' or 'stars_desc'")
+        params["sort"] = s
+    if args.get("per_page") is not None:
+        params["per_page"] = validators.validate_per_page(args["per_page"])
+    else:
+        params["per_page"] = 10
+
+    data = api_client.search_exploits(params)
+    return formatters.format_exploit_search(data)
+
+
+def _tool_list_authors(args: dict) -> str:
+    params: dict[str, Any] = {}
+    if args.get("per_page") is not None:
+        val = int(args["per_page"])
+        if val < 1 or val > 50:
+            raise ValidationError("per_page must be 1-50")
+        params["per_page"] = val
+    else:
+        params["per_page"] = 25
+    data = api_client.list_authors(params)
+    return formatters.format_authors_list(data)
+
+
+def _tool_get_author(args: dict) -> str:
+    name = validators.validate_query(args.get("author_name", ""))
+    if not name:
+        raise ValidationError("author_name is required")
+    data = api_client.get_author(name)
+    return formatters.format_author_detail(data)
+
+
+def _tool_list_cwes() -> str:
+    data = api_client.list_cwes()
+    return formatters.format_cwe_list(data)
+
+
+def _tool_get_cwe(args: dict) -> str:
+    cwe_id = validators.validate_cwe(args.get("cwe_id", ""))
+    data = api_client.get_cwe(f"CWE-{cwe_id}")
+    return formatters.format_cwe_detail(data)
+
+
+def _tool_list_vendors() -> str:
+    data = api_client.list_vendors()
+    return formatters.format_vendors_list(data)
 
 
 # ---------------------------------------------------------------------------
