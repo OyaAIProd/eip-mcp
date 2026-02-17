@@ -15,7 +15,6 @@ With this MCP server, your AI assistant can:
 - Audit a tech stack for exploitable vulnerabilities
 - Generate pentest report findings from real CVE data
 - Retrieve exploit source code for analysis
-- Filter exploits by AI analysis: attack type, complexity, reliability, auth requirements
 - See MITRE ATT&CK techniques and deception indicators for trojans
 
 ## Tools (14)
@@ -291,8 +290,8 @@ Found 783 exploits (page 1/157):
       ★0  github       lu4m575/CVE-2024-35286_scan.nse
          CVE-2024-35286  CRITICAL  CVSS:9.8  []
 
-          trickest     0xNehru/mitel-micollab-exploit
-         CVE-2024-41713  CRITICAL  CVSS:9.1  []
+      ★17  github       Chocapikk/CVE-2024-41713
+         CVE-2024-41713  CRITICAL  CVSS:9.1  [python] working_poc
       ...
 ```
 
@@ -472,7 +471,6 @@ EXPLOITS (487 total):
         - False claims about exploit availability
         - Deceptive contact information
         - No actual exploit code or technical details
-  + 360 more from trickest (low quality, hidden by default)
 ```
 
 Every exploit now shows AI analysis: attack type, complexity, reliability, target software, and MITRE ATT&CK techniques. Trojans show deception indicators explaining exactly how they deceive users.
@@ -640,7 +638,7 @@ No API key is required. The public API allows 60 requests/minute.
 
 ## Dependencies
 
-- `mcp>=1.0.0` — Official MCP Python SDK
+- `mcp>=1.2.0` — Official MCP Python SDK
 - `httpx>=0.27.0` — HTTP client
 - Python 3.10+
 
