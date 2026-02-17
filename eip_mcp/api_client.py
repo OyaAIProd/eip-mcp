@@ -8,12 +8,28 @@ from __future__ import annotations
 
 import os
 from typing import Any
+from urllib.parse import quote, urljoin, urlparse
 
 import httpx
 
 API_BASE_URL = "https://exploit-intel.com"
-USER_AGENT = "eip-mcp/0.1.0"
+USER_AGENT = "eip-mcp/0.1.1"
 TIMEOUT = httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=10.0)
+
+
+_BASE = urlparse(API_BASE_URL)
+_BASE_HOST = _BASE.hostname or ""
+_BASE_PORT = _BASE.port or (443 if _BASE.scheme == "https" else None)
+
+# Allow the canonical host and its www/non-www variant.
+_ALLOWED_REDIRECT_HOSTS = {
+    _BASE_HOST,
+    f"www.{_BASE_HOST}" if _BASE_HOST and not _BASE_HOST.startswith("www.") else "",
+    _BASE_HOST[len("www.") :] if _BASE_HOST.startswith("www.") else "",
+}
+_ALLOWED_REDIRECT_HOSTS.discard("")
+
+_MAX_REDIRECTS = 3
 
 
 class APIError(Exception):
@@ -37,7 +53,34 @@ def _url(path: str) -> str:
     return f"{API_BASE_URL}{path}"
 
 
+def _safe_path_segment(segment: str) -> str:
+    """Percent-encode a single URL path segment."""
+    return quote(segment, safe="")
+
+
+def _safe_redirect(current_url: str, location: str) -> str:
+    """Resolve and validate redirects.
+
+    We only follow redirects to the same trusted host (including www/non-www).
+    This prevents leaking the API key via headers to an unexpected destination.
+    """
+    next_url = urljoin(current_url, location)
+    parsed = urlparse(next_url)
+    if parsed.scheme != "https":
+        raise APIError(302, "Unexpected redirect to non-HTTPS destination")
+    if parsed.hostname not in _ALLOWED_REDIRECT_HOSTS:
+        raise APIError(302, "Unexpected redirect to untrusted host")
+    port = parsed.port or 443
+    if _BASE_PORT and port != _BASE_PORT:
+        raise APIError(302, "Unexpected redirect to untrusted port")
+    return next_url
+
+
 def _handle(resp: httpx.Response) -> dict[str, Any]:
+    # We normally handle redirects ourselves.
+    if 300 <= resp.status_code < 400:
+        loc = resp.headers.get("Location", "")
+        raise APIError(resp.status_code, f"Unexpected redirect. Location='{loc}'")
     if resp.status_code == 404:
         raise APIError(404, "Not found")
     if resp.status_code == 429:
@@ -45,7 +88,40 @@ def _handle(resp: httpx.Response) -> dict[str, Any]:
         raise APIError(429, f"Rate limited. Retry after {retry}s.")
     if resp.status_code >= 400:
         raise APIError(resp.status_code, f"API error: HTTP {resp.status_code}")
-    return resp.json()
+    try:
+        return resp.json()
+    except Exception:
+        raise APIError(resp.status_code, "Invalid JSON response from API")
+
+
+def _request_json(path: str, *, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Perform a GET request and return decoded JSON.
+
+    Uses a conservative redirect policy:
+    - do not automatically follow redirects
+    - follow at most _MAX_REDIRECTS redirects to the same trusted host
+    """
+    url = _url(path)
+
+    with httpx.Client(
+        timeout=TIMEOUT,
+        headers=_headers(),
+        follow_redirects=False,
+        trust_env=False,
+    ) as c:
+        try:
+            resp = c.get(url, params=params)
+            redirects = 0
+            while resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("Location"):
+                if redirects >= _MAX_REDIRECTS:
+                    raise APIError(resp.status_code, "Too many redirects")
+                url = _safe_redirect(str(resp.request.url), resp.headers["Location"])
+                redirects += 1
+                resp = c.get(url)
+        except httpx.RequestError as exc:
+            raise APIError(0, f"Network error contacting API: {exc.__class__.__name__}")
+
+    return _handle(resp)
 
 
 # ---------------------------------------------------------------------------
@@ -55,87 +131,66 @@ def _handle(resp: httpx.Response) -> dict[str, Any]:
 def search_vulns(params: dict[str, Any]) -> dict[str, Any]:
     """Search vulnerabilities. Returns raw API response dict."""
     clean = {k: v for k, v in params.items() if v is not None}
-    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
-        resp = c.get(_url("/api/v1/vulns"), params=clean)
-    return _handle(resp)
+    return _request_json("/api/v1/vulns", params=clean)
 
 
 def get_vuln_detail(cve_id: str) -> dict[str, Any]:
     """Get full vulnerability detail. Returns raw API response dict."""
-    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
-        resp = c.get(_url(f"/api/v1/vulns/{cve_id}"))
-    return _handle(resp)
+    cve_seg = _safe_path_segment(cve_id)
+    return _request_json(f"/api/v1/vulns/{cve_seg}")
 
 
 def list_exploit_files(exploit_id: int) -> list[dict[str, Any]]:
     """List files in an exploit archive."""
-    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
-        resp = c.get(_url(f"/api/v1/exploits/{exploit_id}/files"))
-    data = _handle(resp)
+    data = _request_json(f"/api/v1/exploits/{exploit_id}/files")
     return data.get("files", [])
 
 
 def get_exploit_code(exploit_id: int, file_path: str) -> str:
     """Get source code content for a file in an exploit."""
-    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
-        resp = c.get(_url(f"/api/v1/exploits/{exploit_id}/code"), params={"file": file_path})
-    data = _handle(resp)
+    data = _request_json(f"/api/v1/exploits/{exploit_id}/code", params={"file": file_path})
     return data.get("content", "")
 
 
 def get_stats() -> dict[str, Any]:
     """Get platform-wide statistics."""
-    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
-        resp = c.get(_url("/api/v1/stats"))
-    return _handle(resp)
+    return _request_json("/api/v1/stats")
 
 
 def get_health() -> dict[str, Any]:
     """Get health check info."""
-    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
-        resp = c.get(_url("/api/v1/health"))
-    return _handle(resp)
+    return _request_json("/api/v1/health")
 
 
 def search_exploits(params: dict[str, Any]) -> dict[str, Any]:
     """Search/browse exploits with filters."""
     clean = {k: v for k, v in params.items() if v is not None}
-    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
-        resp = c.get(_url("/api/v1/exploits"), params=clean)
-    return _handle(resp)
+    return _request_json("/api/v1/exploits", params=clean)
 
 
 def list_authors(params: dict[str, Any]) -> dict[str, Any]:
     """List exploit authors."""
     clean = {k: v for k, v in params.items() if v is not None}
-    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
-        resp = c.get(_url("/api/v1/authors"), params=clean)
-    return _handle(resp)
+    return _request_json("/api/v1/authors", params=clean)
 
 
 def get_author(name: str) -> dict[str, Any]:
     """Get author profile with their exploits."""
-    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
-        resp = c.get(_url(f"/api/v1/authors/{name}"))
-    return _handle(resp)
+    name_seg = _safe_path_segment(name)
+    return _request_json(f"/api/v1/authors/{name_seg}")
 
 
 def list_cwes() -> dict[str, Any]:
     """List CWE categories with vuln counts."""
-    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
-        resp = c.get(_url("/api/v1/cwe"))
-    return _handle(resp)
+    return _request_json("/api/v1/cwe")
 
 
 def get_cwe(cwe_id: str) -> dict[str, Any]:
     """Get CWE detail."""
-    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
-        resp = c.get(_url(f"/api/v1/cwe/{cwe_id}"))
-    return _handle(resp)
+    cwe_seg = _safe_path_segment(cwe_id)
+    return _request_json(f"/api/v1/cwe/{cwe_seg}")
 
 
 def list_vendors() -> dict[str, Any]:
     """List vendors with vuln counts."""
-    with httpx.Client(timeout=TIMEOUT, headers=_headers(), follow_redirects=True) as c:
-        resp = c.get(_url("/api/v1/vendors"))
-    return _handle(resp)
+    return _request_json("/api/v1/vendors")

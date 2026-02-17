@@ -11,7 +11,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import sys
+import time
+from collections import deque
+from threading import Lock
 from typing import Any
 
 import mcp.server.stdio
@@ -29,6 +33,77 @@ logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
 logger = logging.getLogger("eip-mcp")
 
 server = Server("eip-mcp")
+
+
+# ---------------------------------------------------------------------------
+# Local safety controls
+# ---------------------------------------------------------------------------
+
+
+class LocalRateLimitError(Exception):
+    """Raised when local (process-level) rate limiting is exceeded."""
+
+    def __init__(self, retry_after_s: float):
+        self.retry_after_s = max(0.0, float(retry_after_s))
+        super().__init__(f"Rate limited. Retry after {self.retry_after_s:.1f}s")
+
+
+class RateLimiter:
+    """Simple sliding-window limiter for tool calls.
+
+    This limits *tool invocations* (not HTTP requests) per process.
+    """
+
+    def __init__(self, max_calls: int, period_s: float):
+        self.max_calls = int(max_calls)
+        self.period_s = float(period_s)
+        self._times: deque[float] = deque()
+        # Use a thread lock to avoid binding this limiter to a specific event loop.
+        self._lock = Lock()
+
+    def enabled(self) -> bool:
+        return self.max_calls > 0 and self.period_s > 0
+
+    def check_or_raise(self) -> None:
+        if not self.enabled():
+            return
+        now = time.monotonic()
+        with self._lock:
+            cutoff = now - self.period_s
+            while self._times and self._times[0] < cutoff:
+                self._times.popleft()
+            if len(self._times) >= self.max_calls:
+                retry_after = (self._times[0] + self.period_s) - now
+                raise LocalRateLimitError(retry_after)
+            self._times.append(now)
+
+
+def _int_env(name: str, default: int) -> int:
+    raw = os.environ.get(name)
+    if raw is None or raw == "":
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _float_env(name: str, default: float) -> float:
+    raw = os.environ.get(name)
+    if raw is None or raw == "":
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
+
+
+_MAX_CONCURRENCY = max(0, _int_env("EIP_MCP_MAX_CONCURRENCY", 4))
+_CONCURRENCY_SEM: asyncio.Semaphore | None = None
+
+_MAX_CALLS = max(0, _int_env("EIP_MCP_MAX_CALLS", 60))
+_CALL_PERIOD_S = max(0.0, _float_env("EIP_MCP_CALL_PERIOD_SECONDS", 60.0))
+_RATE_LIMITER = RateLimiter(_MAX_CALLS, _CALL_PERIOD_S)
 
 # ---------------------------------------------------------------------------
 # Tool definitions
@@ -283,23 +358,66 @@ async def handle_list_tools() -> list[types.Tool]:
 
 
 @server.call_tool()
-async def handle_call_tool(name: str, arguments: dict[str, Any] | None) -> list[types.TextContent]:
-    """Route tool calls to handlers with validation and error handling."""
+async def handle_call_tool(name: str, arguments: dict[str, Any] | None):
+    """Route tool calls to handlers with validation and error handling.
+
+    Notes:
+    - Tool calls run with local concurrency and rate limiting.
+    - Sync work (HTTP calls) executes in a worker thread to avoid blocking the event loop.
+    """
     args = arguments or {}
+
     try:
-        result = _dispatch(name, args)
-        return [types.TextContent(type="text", text=result)]
+        _RATE_LIMITER.check_or_raise()
+
+        global _CONCURRENCY_SEM
+        if _MAX_CONCURRENCY and _CONCURRENCY_SEM is None:
+            _CONCURRENCY_SEM = asyncio.Semaphore(_MAX_CONCURRENCY)
+
+        if _CONCURRENCY_SEM is None:
+            result = await asyncio.to_thread(_dispatch, name, args)
+        else:
+            async with _CONCURRENCY_SEM:
+                result = await asyncio.to_thread(_dispatch, name, args)
+
+        return _tool_result(result, is_error=False)
+
+    except LocalRateLimitError as exc:
+        return _tool_result(
+            f"Rate limited locally to protect reliability. Retry after {exc.retry_after_s:.1f}s.",
+            is_error=True,
+        )
     except ValidationError as exc:
-        return [types.TextContent(type="text", text=f"Validation error: {exc}")]
+        return _tool_result(f"Validation error: {exc}", is_error=True)
     except api_client.APIError as exc:
         if exc.status_code == 404:
-            return [types.TextContent(type="text", text=f"Not found: {args.get('cve_id', args.get('exploit_id', '?'))}")]
+            ident = args.get("cve_id", args.get("exploit_id", args.get("author_name", "?")))
+            return _tool_result(f"Not found: {ident}", is_error=True)
         if exc.status_code == 429:
-            return [types.TextContent(type="text", text=f"Rate limited by the EIP API. {exc.message}")]
-        return [types.TextContent(type="text", text=f"API error: {exc.message}")]
-    except Exception as exc:
+            return _tool_result(f"Rate limited by the EIP API. {exc.message}", is_error=True)
+        if exc.status_code == 0:
+            return _tool_result(f"Network error contacting the EIP API. {exc.message}", is_error=True)
+        return _tool_result(f"API error: {exc.message}", is_error=True)
+    except Exception:
         logger.exception("Unexpected error in tool %s", name)
-        return [types.TextContent(type="text", text=f"Internal error processing request. Please try again.")]
+        return _tool_result("Internal error processing request. Please try again.", is_error=True)
+
+
+def _tool_result(text: str, *, is_error: bool) -> Any:
+    """Build a CallTool result with explicit error signaling when supported."""
+    content = [types.TextContent(type="text", text=text)]
+
+    # Newer MCP SDKs expose CallToolResult (with an isError field) which clients
+    # use to distinguish normal output from failures.
+    if hasattr(types, "CallToolResult"):
+        try:
+            return types.CallToolResult(content=content, isError=is_error)
+        except TypeError:
+            # Some SDK versions may use snake_case; keep compatibility.
+            return types.CallToolResult(content=content, is_error=is_error)  # type: ignore[arg-type]
+
+    # Fallback for older SDKs.
+    return content
 
 
 # ---------------------------------------------------------------------------
