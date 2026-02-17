@@ -1,6 +1,6 @@
 # eip-mcp
 
-An MCP (Model Context Protocol) server that gives AI assistants access to the [Exploit Intelligence Platform](https://exploit-intel.com) — 335K+ vulnerabilities and 164K+ exploits from NVD, CISA KEV, EPSS, ExploitDB, Metasploit, GitHub, and more.
+An MCP (Model Context Protocol) server that gives AI assistants access to the [Exploit Intelligence Platform](https://exploit-intel.com) — 370K+ vulnerabilities and 105K+ exploits from NVD, CISA KEV, EPSS, ExploitDB, Metasploit, GitHub, and more.
 
 ## What This Enables
 
@@ -44,57 +44,70 @@ With this MCP server, your AI assistant can:
 - **pip** (comes with Python on most systems)
 - An MCP-compatible AI client (Cursor IDE, Claude Desktop, etc.)
 
-### Kali Linux / Debian / Ubuntu
-
-```bash
-# Python 3 is pre-installed on Kali. Install pip if needed:
-sudo apt update && sudo apt install -y python3-pip python3-venv
-
-# Clone and install
-git clone https://github.com/exploit-intel/eip-mcp.git
-cd eip-mcp
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .
-```
-
-> **Kali users**: If you see `error: externally-managed-environment`, use the virtual environment method above. Kali 2024+ enforces PEP 668 which blocks global pip installs.
-
 ### macOS
 
 ```bash
 # Install Python 3 via Homebrew if needed
 brew install python3
 
-# Clone and install
-git clone https://github.com/exploit-intel/eip-mcp.git
-cd eip-mcp
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .
+# Recommended: pipx (isolated install, eip-mcp command available globally)
+brew install pipx
+pipx install eip-mcp
+
+# Alternative: virtual environment
+python3 -m venv ~/.venvs/eip-mcp
+source ~/.venvs/eip-mcp/bin/activate
+pip install eip-mcp
 ```
+
+### Kali Linux / Debian / Ubuntu
+
+```bash
+# Python 3 is pre-installed on Kali. Install pip if needed:
+sudo apt update && sudo apt install -y python3-pip python3-venv
+
+# Recommended: pipx (isolated install, eip-mcp command available globally)
+sudo apt install -y pipx
+pipx install eip-mcp
+
+# Alternative: virtual environment
+python3 -m venv ~/.venvs/eip-mcp
+source ~/.venvs/eip-mcp/bin/activate
+pip install eip-mcp
+```
+
+> **Kali users**: If you see `error: externally-managed-environment`, use `pipx` or a virtual environment. Kali 2024+ enforces PEP 668 which blocks global pip installs.
 
 ### Windows
 
 ```powershell
 # Install Python 3 from https://python.org (check "Add to PATH" during install)
 
-# Clone and install
-git clone https://github.com/exploit-intel/eip-mcp.git
-cd eip-mcp
-python -m venv .venv
-.venv\Scripts\activate
-pip install -e .
+# Option 1: pipx
+pip install pipx
+pipx install eip-mcp
+
+# Option 2: virtual environment
+python -m venv %USERPROFILE%\.venvs\eip-mcp
+%USERPROFILE%\.venvs\eip-mcp\Scripts\activate
+pip install eip-mcp
 ```
 
 ### Arch Linux / Manjaro
 
 ```bash
-sudo pacman -S python python-pip
-git clone https://github.com/exploit-intel/eip-mcp.git
+sudo pacman -S python python-pip python-pipx
+pipx install eip-mcp
+```
+
+### From Source (all platforms)
+
+```bash
+git clone git@github.com:exploit-intel/eip-mcp.git
 cd eip-mcp
-python -m venv .venv
-source .venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate      # Linux/macOS
+# .venv\Scripts\activate       # Windows
 pip install -e .
 ```
 
@@ -104,19 +117,35 @@ pip install -e .
 
 Add to `.cursor/mcp.json` in your workspace (or globally at `~/.cursor/mcp.json`):
 
+**If installed with pipx** (recommended):
+
 ```json
 {
   "mcpServers": {
     "eip": {
-      "command": "/absolute/path/to/eip-mcp/.venv/bin/python3",
-      "args": ["-m", "eip_mcp"],
+      "command": "eip-mcp",
+      "args": [],
       "env": {}
     }
   }
 }
 ```
 
-> **Important**: Use the absolute path to the Python binary inside the virtual environment. On macOS/Linux this is `.venv/bin/python3`, on Windows it's `.venv\Scripts\python.exe`.
+**If installed in a virtual environment:**
+
+```json
+{
+  "mcpServers": {
+    "eip": {
+      "command": "/absolute/path/to/.venvs/eip-mcp/bin/eip-mcp",
+      "args": [],
+      "env": {}
+    }
+  }
+}
+```
+
+> **Note**: When using a virtual environment, use the absolute path to the `eip-mcp` binary inside it. On macOS/Linux: `~/.venvs/eip-mcp/bin/eip-mcp`. On Windows: `%USERPROFILE%\.venvs\eip-mcp\Scripts\eip-mcp.exe`.
 
 ### Claude Desktop
 
@@ -126,8 +155,8 @@ Add to `.cursor/mcp.json` in your workspace (or globally at `~/.cursor/mcp.json`
 {
   "mcpServers": {
     "eip": {
-      "command": "/absolute/path/to/eip-mcp/.venv/bin/python3",
-      "args": ["-m", "eip_mcp"],
+      "command": "eip-mcp",
+      "args": [],
       "env": {}
     }
   }
@@ -140,13 +169,15 @@ Add to `.cursor/mcp.json` in your workspace (or globally at `~/.cursor/mcp.json`
 {
   "mcpServers": {
     "eip": {
-      "command": "C:\\path\\to\\eip-mcp\\.venv\\Scripts\\python.exe",
-      "args": ["-m", "eip_mcp"],
+      "command": "eip-mcp",
+      "args": [],
       "env": {}
     }
   }
 }
 ```
+
+> If your AI client can't find `eip-mcp`, use the full path to the binary (see virtual environment note above).
 
 ### Verify
 
@@ -158,9 +189,9 @@ After restarting your AI client, you should see 14 tools available. Try asking:
 
 | Problem | Solution |
 |---|---|
-| MCP server not showing up | Make sure the path to Python is absolute and points inside the `.venv` |
-| `ModuleNotFoundError: eip_mcp` | Run `pip install -e .` inside the virtual environment |
-| `externally-managed-environment` | Use a virtual environment (see install instructions above) |
+| MCP server not showing up | If using a venv, use the full absolute path to the `eip-mcp` binary |
+| `command not found: eip-mcp` | Make sure your venv is activated, or use `pipx` which manages PATH automatically |
+| `externally-managed-environment` | Use `pipx` or a virtual environment (see install instructions above) |
 | Connection timeout errors | Check that you can reach `https://exploit-intel.com` from your machine |
 | 0 tools showing | Restart Cursor/Claude Desktop after editing the MCP config |
 
@@ -420,19 +451,19 @@ Uses `search_vulnerabilities` with `vendor=fortinet, severity=critical, is_kev=t
 ```
 Found 24 vulnerabilities (page 1/5):
 
-  CVE-2018-13379  CRITICAL  CVSS:9.1  EPSS:94.5%  Exploits:58 [KEV]
+  CVE-2018-13379  CRITICAL  CVSS:9.1  EPSS:94.5%  Exploits:14 [KEV]
     Fortinet FortiProxy < 1.2.9 - Path Traversal
 
-  CVE-2022-40684  CRITICAL  CVSS:9.8  EPSS:94.4%  Exploits:64 [KEV]
+  CVE-2022-40684  CRITICAL  CVSS:9.8  EPSS:94.4%  Exploits:30 [KEV]
     Fortinet FortiProxy < 7.0.7 - Authentication Bypass
 
-  CVE-2023-48788  CRITICAL  CVSS:9.8  EPSS:94.2%  Exploits:9 [KEV] [NUCLEI]
+  CVE-2023-48788  CRITICAL  CVSS:9.8  EPSS:94.2%  Exploits:1 [KEV] [NUCLEI]
     Fortinet FortiClient Endpoint Management Server - SQL Injection
 
-  CVE-2024-55591  CRITICAL  CVSS:9.8  EPSS:94.2%  Exploits:17 [KEV]
+  CVE-2024-55591  CRITICAL  CVSS:9.8  EPSS:94.2%  Exploits:8 [KEV]
     Fortinet FortiProxy < 7.0.20 - Authentication Bypass
 
-  CVE-2022-42475  CRITICAL  CVSS:9.8  EPSS:94.0%  Exploits:24 [KEV]
+  CVE-2022-42475  CRITICAL  CVSS:9.8  EPSS:94.0%  Exploits:7 [KEV]
     Fortinet FortiOS < 5.0.14 - Buffer Overflow
 ```
 
@@ -451,7 +482,7 @@ Title: BlueKeep RDP Remote Windows Kernel Use After Free
 CVSS: 9.8  EPSS: 94.5% (100.0th percentile)
 Attack Vector: NETWORK | CWE: CWE-416 | Published: 2019-05-16 | KEV Added: 2021-11-03
 
-EXPLOITS (487 total):
+EXPLOITS (127 total):
   METASPLOIT MODULES:
     - cve_2019_0708_bluekeep_rce.rb  [ruby]  Rank: manual
       AI: RCE | complexity:complex | reliability:racy | target:Microsoft Windows 7 SP1
@@ -628,8 +659,8 @@ For higher rate limits, set an API key in the MCP config:
 {
   "mcpServers": {
     "eip": {
-      "command": "/path/to/python3",
-      "args": ["-m", "eip_mcp"],
+      "command": "eip-mcp",
+      "args": [],
       "env": {
         "EIP_API_KEY": "your-key-here"
       }
