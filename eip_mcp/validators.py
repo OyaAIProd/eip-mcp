@@ -1,0 +1,209 @@
+"""Strict input validation for all MCP tool parameters.
+
+Every user-supplied value passes through validation before reaching the API.
+Reject early, reject loud.
+"""
+
+from __future__ import annotations
+
+import re
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+
+_CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,7}$")
+_SEVERITIES = frozenset({"critical", "high", "medium", "low"})
+_SORT_OPTIONS = frozenset({"newest", "oldest", "cvss_desc", "epss_desc", "relevance"})
+_ECOSYSTEMS = frozenset({"npm", "pip", "maven", "go", "crates", "nuget", "rubygems", "composer"})
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_TECH_NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,49}$")
+
+MAX_QUERY_LEN = 200
+MAX_STRING_LEN = 100
+MAX_PER_PAGE = 25
+MAX_EXPLOIT_ID = 2**31
+MAX_CODE_SIZE = 50 * 1024  # 50 KB cap for code responses
+MAX_TECHNOLOGIES = 5
+
+
+class ValidationError(Exception):
+    """Raised when input validation fails."""
+    pass
+
+
+# ---------------------------------------------------------------------------
+# Sanitizers
+# ---------------------------------------------------------------------------
+
+def _clean_string(value: str, max_len: int = MAX_STRING_LEN) -> str:
+    """Strip control characters, reject null bytes, enforce length."""
+    if not isinstance(value, str):
+        raise ValidationError(f"Expected string, got {type(value).__name__}")
+    if "\x00" in value:
+        raise ValidationError("Null byte detected in input")
+    cleaned = _CONTROL_CHARS.sub("", value).strip()
+    if len(cleaned) > max_len:
+        raise ValidationError(f"String exceeds {max_len} character limit")
+    return cleaned
+
+
+# ---------------------------------------------------------------------------
+# CVE / EIP ID validators
+# ---------------------------------------------------------------------------
+
+def validate_cve_id(raw: str) -> str:
+    """Validate and normalize a CVE ID. Returns uppercase."""
+    cleaned = _clean_string(raw, max_len=20)
+    normalized = cleaned.upper().replace("\u2010", "-").replace("\u2013", "-").replace("\u2014", "-")
+    if not _CVE_RE.match(normalized):
+        raise ValidationError(
+            f"Invalid CVE ID format: '{raw}'. Expected: CVE-YYYY-NNNNN (e.g. CVE-2024-3400)"
+        )
+    return normalized
+
+
+# ---------------------------------------------------------------------------
+# Numeric validators
+# ---------------------------------------------------------------------------
+
+def validate_exploit_id(raw) -> int:
+    """Validate exploit ID as a positive integer."""
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        raise ValidationError(f"Exploit ID must be an integer, got: '{raw}'")
+    if val < 1 or val > MAX_EXPLOIT_ID:
+        raise ValidationError(f"Exploit ID out of range: {val}")
+    return val
+
+
+def validate_cvss(raw) -> float:
+    """Validate CVSS score (0.0-10.0)."""
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        raise ValidationError(f"CVSS score must be a number, got: '{raw}'")
+    if val < 0.0 or val > 10.0:
+        raise ValidationError(f"CVSS score must be 0.0-10.0, got: {val}")
+    return val
+
+
+def validate_epss(raw) -> float:
+    """Validate EPSS score (0.0-1.0)."""
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        raise ValidationError(f"EPSS score must be a number, got: '{raw}'")
+    if val < 0.0 or val > 1.0:
+        raise ValidationError(f"EPSS score must be 0.0-1.0, got: {val}")
+    return val
+
+
+def validate_per_page(raw) -> int:
+    """Validate per_page (1-25 for MCP, keep AI context manageable)."""
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        raise ValidationError(f"per_page must be an integer, got: '{raw}'")
+    if val < 1 or val > MAX_PER_PAGE:
+        raise ValidationError(f"per_page must be 1-{MAX_PER_PAGE}, got: {val}")
+    return val
+
+
+# ---------------------------------------------------------------------------
+# Enum validators
+# ---------------------------------------------------------------------------
+
+def validate_severity(raw: str) -> str:
+    """Validate severity is one of the allowed values."""
+    cleaned = _clean_string(raw).lower()
+    if cleaned not in _SEVERITIES:
+        raise ValidationError(
+            f"Invalid severity: '{raw}'. Must be one of: {', '.join(sorted(_SEVERITIES))}"
+        )
+    return cleaned
+
+
+def validate_sort(raw: str) -> str:
+    """Validate sort option."""
+    cleaned = _clean_string(raw).lower()
+    if cleaned not in _SORT_OPTIONS:
+        raise ValidationError(
+            f"Invalid sort: '{raw}'. Must be one of: {', '.join(sorted(_SORT_OPTIONS))}"
+        )
+    return cleaned
+
+
+def validate_ecosystem(raw: str) -> str:
+    """Validate ecosystem name."""
+    cleaned = _clean_string(raw).lower()
+    if cleaned not in _ECOSYSTEMS:
+        raise ValidationError(
+            f"Invalid ecosystem: '{raw}'. Must be one of: {', '.join(sorted(_ECOSYSTEMS))}"
+        )
+    return cleaned
+
+
+# ---------------------------------------------------------------------------
+# String validators
+# ---------------------------------------------------------------------------
+
+def validate_query(raw: str) -> str:
+    """Validate search query string."""
+    return _clean_string(raw, max_len=MAX_QUERY_LEN)
+
+
+def validate_vendor(raw: str) -> str:
+    """Validate vendor name."""
+    return _clean_string(raw, max_len=MAX_STRING_LEN)
+
+
+def validate_product(raw: str) -> str:
+    """Validate product name."""
+    return _clean_string(raw, max_len=MAX_STRING_LEN)
+
+
+def validate_cwe(raw: str) -> str:
+    """Validate CWE ID (accepts '79' or 'CWE-79')."""
+    cleaned = _clean_string(raw, max_len=12)
+    stripped = cleaned.upper().replace("CWE-", "")
+    if not stripped.isdigit():
+        raise ValidationError(f"Invalid CWE ID: '{raw}'. Use format: 79 or CWE-79")
+    return stripped
+
+
+def validate_file_path(raw: str) -> str:
+    """Validate file path — block traversal attacks."""
+    cleaned = _clean_string(raw, max_len=500)
+    if "\x00" in cleaned:
+        raise ValidationError("Null byte in file path")
+    if ".." in cleaned:
+        raise ValidationError("Path traversal blocked: '..' not allowed in file path")
+    if cleaned.startswith("/") or cleaned.startswith("\\"):
+        raise ValidationError("Absolute paths not allowed")
+    if "~" in cleaned:
+        raise ValidationError("Home directory expansion not allowed in file path")
+    return cleaned
+
+
+# ---------------------------------------------------------------------------
+# Composite validators
+# ---------------------------------------------------------------------------
+
+def validate_technologies(raw: str) -> list[str]:
+    """Validate comma-separated technology list for audit_stack."""
+    cleaned = _clean_string(raw, max_len=300)
+    techs = [t.strip() for t in cleaned.split(",") if t.strip()]
+    if not techs:
+        raise ValidationError("At least one technology required")
+    if len(techs) > MAX_TECHNOLOGIES:
+        raise ValidationError(f"Maximum {MAX_TECHNOLOGIES} technologies allowed, got {len(techs)}")
+    validated = []
+    for t in techs:
+        if not _TECH_NAME.match(t):
+            raise ValidationError(
+                f"Invalid technology name: '{t}'. Use alphanumeric, dots, hyphens, spaces only."
+            )
+        validated.append(t)
+    return validated
