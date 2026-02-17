@@ -227,12 +227,14 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
             rank = e.get("exploit_rank") or ""
             rank_str = f"  Rank: {rank}" if rank else ""
             lines.append(f"    - {e.get('source_id', '?')}  [ruby]{rank_str}")
+            _append_analysis_summary(lines, e, indent=6)
 
     if verified:
         lines.append("  VERIFIED (ExploitDB):")
         for e in verified:
             lang = e.get("language") or ""
             lines.append(f"    - {e.get('source_id', '?')}  [{lang}]  verified")
+            _append_analysis_summary(lines, e, indent=6)
 
     if pocs:
         shown = pocs[:10]
@@ -245,6 +247,7 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
             llm = e.get("llm_classification") or ""
             name = e.get("source_id") or f"exploit-{e.get('id', '?')}"
             lines.append(f"    - {star_str:>6}  {src:<11} {name}  [{lang}] {llm}")
+            _append_analysis_summary(lines, e, indent=6)
         if len(pocs) > 10:
             lines.append(f"    ... and {len(pocs) - 10} more PoCs")
 
@@ -254,12 +257,64 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
             name = e.get("source_id") or f"exploit-{e.get('id', '?')}"
             llm = (e.get("llm_classification") or "").upper()
             lines.append(f"    - WARNING: {name}  [{llm}] — flagged by AI analysis")
+            _append_trojan_detail(lines, e, indent=6)
 
     if trickest_count > 0:
         lines.append(f"  + {trickest_count} more from trickest (low quality, hidden by default)")
 
     lines.append("")
     return "\n".join(lines)
+
+
+def _append_analysis_summary(lines: list[str], exploit: dict, *, indent: int = 6) -> None:
+    """Append a compact analysis summary line if LLM analysis is available."""
+    analysis = exploit.get("llm_analysis")
+    if not analysis:
+        return
+    pad = " " * indent
+    parts = []
+    if analysis.get("attack_type"):
+        parts.append(analysis["attack_type"])
+    if analysis.get("complexity"):
+        parts.append(f"complexity:{analysis['complexity']}")
+    if analysis.get("reliability"):
+        parts.append(f"reliability:{analysis['reliability']}")
+    if analysis.get("requires_auth") is True:
+        parts.append("requires-auth")
+    if analysis.get("target_software"):
+        sw = analysis["target_software"]
+        if len(sw) > 50:
+            sw = sw[:47] + "..."
+        parts.append(f"target:{sw}")
+    if parts:
+        lines.append(f"{pad}AI: {' | '.join(parts)}")
+    mitre = analysis.get("mitre_techniques")
+    if mitre:
+        techniques = ", ".join(str(t) for t in mitre[:4])
+        if len(mitre) > 4:
+            techniques += f" (+{len(mitre)-4} more)"
+        lines.append(f"{pad}MITRE: {techniques}")
+
+
+def _append_trojan_detail(lines: list[str], exploit: dict, *, indent: int = 6) -> None:
+    """Append detailed trojan analysis including deception indicators."""
+    analysis = exploit.get("llm_analysis")
+    if not analysis:
+        return
+    pad = " " * indent
+    summary = analysis.get("summary")
+    if summary:
+        if len(summary) > 200:
+            summary = summary[:197] + "..."
+        lines.append(f"{pad}Summary: {summary}")
+    indicators = analysis.get("deception_indicators")
+    if indicators:
+        lines.append(f"{pad}Deception indicators:")
+        for indicator in indicators:
+            lines.append(f"{pad}  - {indicator}")
+    mitre = analysis.get("mitre_techniques")
+    if mitre:
+        lines.append(f"{pad}MITRE: {', '.join(str(t) for t in mitre)}")
 
 
 # ---------------------------------------------------------------------------
@@ -500,7 +555,7 @@ def format_finding(data: dict, target: str | None, notes: str | None) -> str:
 # ---------------------------------------------------------------------------
 
 def format_exploit_search(data: dict) -> str:
-    """Format exploit browse/search results."""
+    """Format exploit browse/search results with analysis data."""
     total = data.get("total", 0)
     page = data.get("page", 1)
     total_pages = data.get("total_pages", 0)
@@ -524,6 +579,27 @@ def format_exploit_search(data: dict) -> str:
 
         lines.append(f"  {star_str:>6}  {src:<12} {name}")
         lines.append(f"         {cve}  {sev}  {cvss_str}  [{lang}] {llm}")
+
+        # Show analysis inline when available
+        analysis = e.get("llm_analysis")
+        if analysis:
+            parts = []
+            if analysis.get("attack_type"):
+                parts.append(analysis["attack_type"])
+            if analysis.get("complexity"):
+                parts.append(analysis["complexity"])
+            if analysis.get("reliability"):
+                parts.append(analysis["reliability"])
+            if analysis.get("requires_auth") is True:
+                parts.append("requires-auth")
+            if parts:
+                lines.append(f"         AI: {' | '.join(parts)}")
+            # For trojans, show deception detail
+            if llm in ("trojan", "suspicious"):
+                indicators = analysis.get("deception_indicators")
+                if indicators:
+                    for ind in indicators[:2]:
+                        lines.append(f"         !! {ind}")
         lines.append("")
 
     return "\n".join(lines)

@@ -15,14 +15,16 @@ With this MCP server, your AI assistant can:
 - Audit a tech stack for exploitable vulnerabilities
 - Generate pentest report findings from real CVE data
 - Retrieve exploit source code for analysis
+- Filter exploits by AI analysis: attack type, complexity, reliability, auth requirements
+- See MITRE ATT&CK techniques and deception indicators for trojans
 
 ## Tools (14)
 
 | Tool | Description |
 |---|---|
 | `search_vulnerabilities` | Search CVEs with filters: severity, vendor, product, ecosystem, CWE, CVSS/EPSS thresholds, KEV, Nuclei |
-| `get_vulnerability` | Full CVE intelligence brief with ranked exploits, products, Nuclei templates, references |
-| `search_exploits` | Search exploits by source, language, LLM classification, author, stars, CVE, vendor, product |
+| `get_vulnerability` | Full CVE intelligence brief with ranked exploits (with AI analysis, MITRE techniques), products, Nuclei templates, references |
+| `search_exploits` | Search exploits by source, language, LLM classification, author, stars, CVE, vendor, product. Also filter by AI analysis: attack_type (RCE, SQLi, XSS, DoS, LPE, auth_bypass, info_leak), complexity (trivial, simple, moderate, complex), reliability (reliable, unreliable, untested), and requires_auth |
 | `get_exploit_code` | Retrieve exploit source code by ID (auto-selects main file) |
 | `get_nuclei_templates` | Nuclei scanner templates with Shodan, FOFA, and Google dork queries |
 | `list_authors` | Top exploit researchers ranked by exploit count |
@@ -174,29 +176,75 @@ Below are real questions tested against the live platform, with actual output.
 Uses `search_exploits` with `llm_classification=trojan`:
 
 ```
-Found 21 exploits (page 1/3):
+Found 21 exploits (page 1/7):
 
       ★0  github       hn1e13/test-mcp
          CVE-2025-54135  HIGH  CVSS:8.5  [markdown] trojan
+         AI: RCE | trivial | theoretical
+         !! Embedded AI automation commands disguised as configuration
+         !! Decoy Python script unrelated to the vulnerability
 
       ★0  github       Rosemary1337/CVE-2025-6934
          CVE-2025-6934  CRITICAL  CVSS:9.8  [python] trojan
+         AI: other | moderate | theoretical
+         !! Obfuscated code execution
+         !! External payload decryption
 
       ★1  github       Markusino488/cve-2025-8088
          CVE-2025-8088  HIGH  CVSS:8.8  [python] trojan
-
-      ★0  nomisec      salman5230/CVE-2025-59287
-         CVE-2025-59287  CRITICAL  CVSS:9.8  [] trojan
-
-      ★2  nomisec      ttsite/CVE-2019-0708-
-         CVE-2019-0708  CRITICAL  CVSS:9.8  [] trojan
-
-    ★280  nomisec      ZephrFish/CVE-2020-1350_HoneyPoC
-         CVE-2020-1350  CRITICAL  CVSS:10.0  [] trojan
-      ...
+         AI: other | moderate | reliable
+         !! Misleading README describing a security tool while the code drops malicious payloads
+         !! Suspicious download links in README pointing to the same ZIP file
 ```
 
-21 exploits flagged as trojans by AI analysis. Includes a honeypot with 280 GitHub stars.
+21 exploits flagged as trojans by AI analysis. Each shows deception indicators explaining exactly how the trojan deceives users.
+
+---
+
+### "Find all reliable RCE exploits"
+
+Uses `search_exploits` with `attack_type=RCE, reliability=reliable, sort=stars_desc`:
+
+```
+Found 17,720 exploits (page 1/3544):
+
+   ★4275  nomisec      zhzyker/exphub
+         CVE-2020-14882  CRITICAL  CVSS:9.8  [] working_poc
+         AI: RCE | moderate | reliable
+
+   ★3436  nomisec      fullhunt/log4j-scan
+         CVE-2021-44228  CRITICAL  CVSS:10.0  [] scanner
+         AI: RCE | moderate | reliable
+
+   ★1848  nomisec      kozmer/log4j-shell-poc
+         CVE-2021-44228  CRITICAL  CVSS:10.0  [] working_poc
+         AI: RCE | moderate | reliable
+
+   ★1835  github       neex/phuip-fpizdam
+         CVE-2019-11043  HIGH  CVSS:8.7  [] working_poc
+         AI: RCE | moderate | reliable
+```
+
+17,720 reliable RCE exploits. Filter further with `complexity=trivial` for easy wins or `requires_auth=false` for unauthenticated attacks.
+
+---
+
+### "Show me trivial SQL injection exploits that don't require auth"
+
+Uses `search_exploits` with `attack_type=SQLi, complexity=trivial, requires_auth=false`:
+
+```
+Found 6,979 exploits (page 1/1396):
+
+      ★0  github       pwnpwnpur1n/CVE-2024-22983
+         CVE-2024-22983  HIGH  CVSS:8.1  [php] writeup
+         AI: SQLi | trivial | reliable
+
+      ★0  github       security-n/CVE-2021-39379
+         CVE-2021-39379  CRITICAL  CVSS:9.8  [] writeup
+         AI: SQLi | trivial | reliable
+      ...
+```
 
 ---
 
@@ -403,20 +451,31 @@ Attack Vector: NETWORK | CWE: CWE-416 | Published: 2019-05-16 | KEV Added: 2021-
 EXPLOITS (487 total):
   METASPLOIT MODULES:
     - cve_2019_0708_bluekeep_rce.rb  [ruby]  Rank: manual
-    - cve_2019_0708_bluekeep.rb  [ruby]
+      AI: RCE | complexity:complex | reliability:racy | target:Microsoft Windows 7 SP1
+      MITRE: T1059 - Command and Scripting Interpreter, T1068 - Exploitation for Privilege Escalation
   VERIFIED (ExploitDB):
     - EDB-47416  [ruby]  verified
+      AI: RCE | complexity:complex | reliability:racy | target:Microsoft Windows RDP (7 SP1 / 2008 R2)
+      MITRE: T1068, T1210 - Exploitation of Remote Services
   PROOF OF CONCEPT:
     - ★1187  nomisec  Ekultek/BlueKeep  working_poc
+      AI: RCE | complexity:moderate | reliability:reliable | target:Windows RDP
+      MITRE: T1189 - Drive-by Compromise, T1068
     - ★914   nomisec  robertdavidgraham/rdpscan  scanner
-    - ★497   nomisec  n1xbyte/CVE-2019-0708  working_poc
+      AI: info_leak | complexity:moderate | reliability:reliable
+      MITRE: T1046 - Network Service Scanning
       ...and 113 more PoCs
   *** SUSPICIOUS / TROJAN ***:
     - WARNING: ttsite/CVE-2019-0708-  [TROJAN] — flagged by AI analysis
+      Summary: The repository is a scam and does not contain any exploit code.
+      Deception indicators:
+        - False claims about exploit availability
+        - Deceptive contact information
+        - No actual exploit code or technical details
   + 360 more from trickest (low quality, hidden by default)
 ```
 
-Metasploit modules ranked first, verified ExploitDB next, GitHub PoCs by stars, trojan flagged at the bottom.
+Every exploit now shows AI analysis: attack type, complexity, reliability, target software, and MITRE ATT&CK techniques. Trojans show deception indicators explaining exactly how they deceive users.
 
 ---
 

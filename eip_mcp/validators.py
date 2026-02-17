@@ -16,6 +16,9 @@ _CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,7}$")
 _SEVERITIES = frozenset({"critical", "high", "medium", "low"})
 _SORT_OPTIONS = frozenset({"newest", "oldest", "cvss_desc", "epss_desc", "relevance"})
 _ECOSYSTEMS = frozenset({"npm", "pip", "maven", "go", "crates", "nuget", "rubygems", "composer"})
+_ATTACK_TYPES = frozenset({"rce", "sqli", "xss", "dos", "lpe", "auth_bypass", "info_leak", "deserialization", "other"})
+_COMPLEXITIES = frozenset({"trivial", "simple", "moderate", "complex"})
+_RELIABILITIES = frozenset({"reliable", "unreliable", "untested"})
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _TECH_NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,49}$")
 
@@ -141,6 +144,38 @@ def validate_ecosystem(raw: str) -> str:
     if cleaned not in _ECOSYSTEMS:
         raise ValidationError(
             f"Invalid ecosystem: '{raw}'. Must be one of: {', '.join(sorted(_ECOSYSTEMS))}"
+        )
+    return cleaned
+
+
+def validate_attack_type(raw: str) -> str:
+    """Validate attack type from LLM analysis."""
+    cleaned = _clean_string(raw).lower()
+    if cleaned not in _ATTACK_TYPES:
+        raise ValidationError(
+            f"Invalid attack_type: '{raw}'. Must be one of: {', '.join(sorted(_ATTACK_TYPES))}"
+        )
+    # API expects original casing for some values (RCE, SQLi, XSS, DoS, LPE)
+    case_map = {"rce": "RCE", "sqli": "SQLi", "xss": "XSS", "dos": "DoS", "lpe": "LPE"}
+    return case_map.get(cleaned, cleaned)
+
+
+def validate_complexity(raw: str) -> str:
+    """Validate exploit complexity from LLM analysis."""
+    cleaned = _clean_string(raw).lower()
+    if cleaned not in _COMPLEXITIES:
+        raise ValidationError(
+            f"Invalid complexity: '{raw}'. Must be one of: {', '.join(sorted(_COMPLEXITIES))}"
+        )
+    return cleaned
+
+
+def validate_reliability(raw: str) -> str:
+    """Validate exploit reliability from LLM analysis."""
+    cleaned = _clean_string(raw).lower()
+    if cleaned not in _RELIABILITIES:
+        raise ValidationError(
+            f"Invalid reliability: '{raw}'. Must be one of: {', '.join(sorted(_RELIABILITIES))}"
         )
     return cleaned
 
