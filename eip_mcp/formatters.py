@@ -200,14 +200,11 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
     verified = []
     pocs = []
     suspicious = []
-    trickest_count = 0
 
     for e in exploits:
         llm = e.get("llm_classification")
         if llm in ("trojan", "suspicious"):
             suspicious.append(e)
-        elif e.get("source") == "trickest":
-            trickest_count += 1
         elif e.get("source") == "metasploit":
             modules.append(e)
         elif e.get("source") == "exploitdb" and e.get("verified"):
@@ -258,9 +255,6 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
             llm = (e.get("llm_classification") or "").upper()
             lines.append(f"    - WARNING: {name}  [{llm}] — flagged by AI analysis")
             _append_trojan_detail(lines, e, indent=6)
-
-    if trickest_count > 0:
-        lines.append(f"  + {trickest_count} more from trickest (low quality, hidden by default)")
 
     lines.append("")
     return "\n".join(lines)
@@ -533,6 +527,19 @@ def format_finding(data: dict, target: str | None, notes: str | None) -> str:
         if not msf and not edb:
             lines.append(f"- {len(exploits)} public PoC(s) available on GitHub/nomi-sec")
         lines.append("")
+
+        # Include MITRE ATT&CK techniques from best-analyzed exploit
+        all_techniques = set()
+        for e in exploits:
+            analysis = e.get("llm_analysis") or {}
+            for t in analysis.get("mitre_techniques") or []:
+                all_techniques.add(str(t))
+        if all_techniques:
+            lines.append("## MITRE ATT&CK Techniques")
+            lines.append("")
+            for t in sorted(all_techniques):
+                lines.append(f"- {t}")
+            lines.append("")
 
     if refs:
         lines.append("## References")

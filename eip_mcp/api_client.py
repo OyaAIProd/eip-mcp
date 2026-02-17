@@ -12,8 +12,10 @@ from urllib.parse import quote, urljoin, urlparse
 
 import httpx
 
+from eip_mcp import __version__
+
 API_BASE_URL = "https://exploit-intel.com"
-USER_AGENT = "eip-mcp/0.1.1"
+USER_AGENT = f"eip-mcp/{__version__}"
 TIMEOUT = httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=10.0)
 
 

@@ -32,7 +32,7 @@ from eip_mcp.validators import ValidationError
 logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
 logger = logging.getLogger("eip-mcp")
 
-_INSTRUCTIONS = """You have access to the Exploit Intelligence Platform (EIP) — 335K+ vulnerabilities and 164K+ exploits from NVD, CISA KEV, EPSS, ExploitDB, Metasploit, GitHub, nomi-sec, trickest, and GHSA.
+_INSTRUCTIONS = """You have access to the Exploit Intelligence Platform (EIP) — 370K+ vulnerabilities and 105K+ exploits from NVD, CISA KEV, EPSS, ExploitDB, Metasploit, GitHub, and nomi-sec.
 
 TOOL SELECTION GUIDE:
 - User asks about vulnerabilities for a vendor/product/technology → search_vulnerabilities
@@ -56,8 +56,6 @@ KEY CONCEPTS:
 - KEV: CISA Known Exploited Vulnerabilities — confirmed actively exploited in the wild.
 - Exploit ranking: Metasploit modules > verified ExploitDB > GitHub by stars. Trojans flagged at bottom.
 - AI Analysis: 61K+ exploits analyzed. Results include attack_type (RCE, SQLi, XSS, DoS, LPE, auth_bypass, info_leak), complexity (trivial/simple/moderate/complex), reliability (reliable/unreliable/untested), target_software, MITRE ATT&CK techniques, and deception_indicators for trojans.
-- Trickest: Bulk-scraped, often links to unrelated repos. Hidden by default.
-
 MULTI-TOOL WORKFLOWS:
 - "Tell me about CVE-XXXX": call get_vulnerability for full brief including exploits with MITRE techniques
 - "What should I worry about?": call audit_stack with their technologies, then get_vulnerability on top findings
@@ -251,7 +249,7 @@ TOOLS = [
         name="search_exploits",
         description=(
             "Search and browse exploits across the entire platform. Filter by source "
-            "(github, metasploit, exploitdb, nomisec, trickest), language (python, ruby, etc.), "
+            "(github, metasploit, exploitdb, nomisec, ghsa), language (python, ruby, etc.), "
             "LLM classification (working_poc, trojan, suspicious, scanner, stub, writeup), "
             "author name, minimum GitHub stars, code availability, CVE ID, vendor, or product. "
             "Also filter by AI analysis fields: attack_type (RCE, SQLi, XSS, DoS, LPE, "
@@ -266,7 +264,7 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "source": {"type": "string", "description": "Filter by source: github, metasploit, exploitdb, nomisec, trickest, ghsa"},
+                "source": {"type": "string", "description": "Filter by source: github, metasploit, exploitdb, nomisec, ghsa, writeup"},
                 "language": {"type": "string", "description": "Filter by language: python, ruby, go, c, etc."},
                 "llm_classification": {"type": "string", "description": "Filter by LLM classification: working_poc, trojan, suspicious, scanner, stub, writeup, tool"},
                 "attack_type": {"type": "string", "description": "Filter by attack type from AI analysis: RCE, SQLi, XSS, DoS, LPE, auth_bypass, info_leak, deserialization, other"},
@@ -591,11 +589,11 @@ def _tool_health() -> str:
 def _tool_search_exploits(args: dict) -> str:
     params: dict[str, Any] = {}
     if args.get("source"):
-        params["source"] = validators._clean_string(args["source"], max_len=20)
+        params["source"] = validators.validate_source(args["source"])
     if args.get("language"):
-        params["language"] = validators._clean_string(args["language"], max_len=40)
+        params["language"] = validators.validate_language(args["language"])
     if args.get("llm_classification"):
-        params["llm_classification"] = validators._clean_string(args["llm_classification"], max_len=20)
+        params["llm_classification"] = validators.validate_llm_classification(args["llm_classification"])
     if args.get("attack_type"):
         params["attack_type"] = validators.validate_attack_type(args["attack_type"])
     if args.get("complexity"):
@@ -609,10 +607,7 @@ def _tool_search_exploits(args: dict) -> str:
     if args.get("author"):
         params["author"] = validators.validate_query(args["author"])
     if args.get("min_stars") is not None:
-        val = int(args["min_stars"])
-        if val < 0:
-            raise ValidationError("min_stars must be >= 0")
-        params["min_stars"] = val
+        params["min_stars"] = validators.validate_min_stars(args["min_stars"])
     if args.get("has_code") is not None:
         params["has_code"] = args["has_code"]
     if args.get("cve"):
@@ -638,9 +633,7 @@ def _tool_search_exploits(args: dict) -> str:
 def _tool_list_authors(args: dict) -> str:
     params: dict[str, Any] = {}
     if args.get("per_page") is not None:
-        val = int(args["per_page"])
-        if val < 1 or val > 50:
-            raise ValidationError("per_page must be 1-50")
+        val = validators.validate_per_page(args["per_page"])
         params["per_page"] = val
     else:
         params["per_page"] = 25

@@ -19,6 +19,8 @@ _ECOSYSTEMS = frozenset({"npm", "pip", "maven", "go", "crates", "nuget", "rubyge
 _ATTACK_TYPES = frozenset({"rce", "sqli", "xss", "dos", "lpe", "auth_bypass", "info_leak", "deserialization", "other"})
 _COMPLEXITIES = frozenset({"trivial", "simple", "moderate", "complex"})
 _RELIABILITIES = frozenset({"reliable", "unreliable", "untested"})
+_SOURCES = frozenset({"github", "metasploit", "exploitdb", "nomisec", "ghsa", "writeup"})
+_LLM_CLASSIFICATIONS = frozenset({"working_poc", "trojan", "suspicious", "scanner", "stub", "writeup", "tool"})
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _TECH_NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,49}$")
 
@@ -39,7 +41,7 @@ class ValidationError(Exception):
 # Sanitizers
 # ---------------------------------------------------------------------------
 
-def _clean_string(value: str, max_len: int = MAX_STRING_LEN) -> str:
+def clean_string(value: str, max_len: int = MAX_STRING_LEN) -> str:
     """Strip control characters, reject null bytes, enforce length."""
     if not isinstance(value, str):
         raise ValidationError(f"Expected string, got {type(value).__name__}")
@@ -57,7 +59,7 @@ def _clean_string(value: str, max_len: int = MAX_STRING_LEN) -> str:
 
 def validate_cve_id(raw: str) -> str:
     """Validate and normalize a CVE ID. Returns uppercase."""
-    cleaned = _clean_string(raw, max_len=20)
+    cleaned = clean_string(raw, max_len=20)
     normalized = cleaned.upper().replace("\u2010", "-").replace("\u2013", "-").replace("\u2014", "-")
     if not _CVE_RE.match(normalized):
         raise ValidationError(
@@ -120,7 +122,7 @@ def validate_per_page(raw) -> int:
 
 def validate_severity(raw: str) -> str:
     """Validate severity is one of the allowed values."""
-    cleaned = _clean_string(raw).lower()
+    cleaned = clean_string(raw).lower()
     if cleaned not in _SEVERITIES:
         raise ValidationError(
             f"Invalid severity: '{raw}'. Must be one of: {', '.join(sorted(_SEVERITIES))}"
@@ -130,7 +132,7 @@ def validate_severity(raw: str) -> str:
 
 def validate_sort(raw: str) -> str:
     """Validate sort option."""
-    cleaned = _clean_string(raw).lower()
+    cleaned = clean_string(raw).lower()
     if cleaned not in _SORT_OPTIONS:
         raise ValidationError(
             f"Invalid sort: '{raw}'. Must be one of: {', '.join(sorted(_SORT_OPTIONS))}"
@@ -140,7 +142,7 @@ def validate_sort(raw: str) -> str:
 
 def validate_ecosystem(raw: str) -> str:
     """Validate ecosystem name."""
-    cleaned = _clean_string(raw).lower()
+    cleaned = clean_string(raw).lower()
     if cleaned not in _ECOSYSTEMS:
         raise ValidationError(
             f"Invalid ecosystem: '{raw}'. Must be one of: {', '.join(sorted(_ECOSYSTEMS))}"
@@ -148,9 +150,45 @@ def validate_ecosystem(raw: str) -> str:
     return cleaned
 
 
+def validate_source(raw: str) -> str:
+    """Validate exploit source name."""
+    cleaned = clean_string(raw).lower()
+    if cleaned not in _SOURCES:
+        raise ValidationError(
+            f"Invalid source: '{raw}'. Must be one of: {', '.join(sorted(_SOURCES))}"
+        )
+    return cleaned
+
+
+def validate_language(raw: str) -> str:
+    """Validate and clean exploit language. No strict allowlist (too many languages)."""
+    return clean_string(raw, max_len=40).lower()
+
+
+def validate_llm_classification(raw: str) -> str:
+    """Validate LLM classification value."""
+    cleaned = clean_string(raw).lower()
+    if cleaned not in _LLM_CLASSIFICATIONS:
+        raise ValidationError(
+            f"Invalid llm_classification: '{raw}'. Must be one of: {', '.join(sorted(_LLM_CLASSIFICATIONS))}"
+        )
+    return cleaned
+
+
+def validate_min_stars(raw) -> int:
+    """Validate min_stars as a non-negative integer."""
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        raise ValidationError(f"min_stars must be an integer, got: '{raw}'")
+    if val < 0:
+        raise ValidationError(f"min_stars must be >= 0, got: {val}")
+    return val
+
+
 def validate_attack_type(raw: str) -> str:
     """Validate attack type from LLM analysis."""
-    cleaned = _clean_string(raw).lower()
+    cleaned = clean_string(raw).lower()
     if cleaned not in _ATTACK_TYPES:
         raise ValidationError(
             f"Invalid attack_type: '{raw}'. Must be one of: {', '.join(sorted(_ATTACK_TYPES))}"
@@ -162,7 +200,7 @@ def validate_attack_type(raw: str) -> str:
 
 def validate_complexity(raw: str) -> str:
     """Validate exploit complexity from LLM analysis."""
-    cleaned = _clean_string(raw).lower()
+    cleaned = clean_string(raw).lower()
     if cleaned not in _COMPLEXITIES:
         raise ValidationError(
             f"Invalid complexity: '{raw}'. Must be one of: {', '.join(sorted(_COMPLEXITIES))}"
@@ -172,7 +210,7 @@ def validate_complexity(raw: str) -> str:
 
 def validate_reliability(raw: str) -> str:
     """Validate exploit reliability from LLM analysis."""
-    cleaned = _clean_string(raw).lower()
+    cleaned = clean_string(raw).lower()
     if cleaned not in _RELIABILITIES:
         raise ValidationError(
             f"Invalid reliability: '{raw}'. Must be one of: {', '.join(sorted(_RELIABILITIES))}"
@@ -186,22 +224,22 @@ def validate_reliability(raw: str) -> str:
 
 def validate_query(raw: str) -> str:
     """Validate search query string."""
-    return _clean_string(raw, max_len=MAX_QUERY_LEN)
+    return clean_string(raw, max_len=MAX_QUERY_LEN)
 
 
 def validate_vendor(raw: str) -> str:
     """Validate vendor name."""
-    return _clean_string(raw, max_len=MAX_STRING_LEN)
+    return clean_string(raw, max_len=MAX_STRING_LEN)
 
 
 def validate_product(raw: str) -> str:
     """Validate product name."""
-    return _clean_string(raw, max_len=MAX_STRING_LEN)
+    return clean_string(raw, max_len=MAX_STRING_LEN)
 
 
 def validate_cwe(raw: str) -> str:
     """Validate CWE ID (accepts '79' or 'CWE-79')."""
-    cleaned = _clean_string(raw, max_len=12)
+    cleaned = clean_string(raw, max_len=12)
     stripped = cleaned.upper().replace("CWE-", "")
     if not stripped.isdigit():
         raise ValidationError(f"Invalid CWE ID: '{raw}'. Use format: 79 or CWE-79")
@@ -210,9 +248,8 @@ def validate_cwe(raw: str) -> str:
 
 def validate_file_path(raw: str) -> str:
     """Validate file path — block traversal attacks."""
-    cleaned = _clean_string(raw, max_len=500)
-    if "\x00" in cleaned:
-        raise ValidationError("Null byte in file path")
+    cleaned = clean_string(raw, max_len=500)
+    # Note: null bytes already rejected by clean_string()
     if ".." in cleaned:
         raise ValidationError("Path traversal blocked: '..' not allowed in file path")
     if cleaned.startswith("/") or cleaned.startswith("\\"):
@@ -228,7 +265,7 @@ def validate_file_path(raw: str) -> str:
 
 def validate_technologies(raw: str) -> list[str]:
     """Validate comma-separated technology list for audit_stack."""
-    cleaned = _clean_string(raw, max_len=300)
+    cleaned = clean_string(raw, max_len=300)
     techs = [t.strip() for t in cleaned.split(",") if t.strip()]
     if not techs:
         raise ValidationError("At least one technology required")
