@@ -145,9 +145,11 @@ TOOLS = [
             "Search and browse exploits across the entire platform. Filter by source "
             "(github, metasploit, exploitdb, nomisec, trickest), language (python, ruby, etc.), "
             "LLM classification (working_poc, trojan, suspicious, scanner, stub, writeup), "
-            "author name, minimum GitHub stars, or code availability. "
+            "author name, minimum GitHub stars, code availability, CVE ID, vendor, or product. "
             "Use this to find trojans ('llm_classification=trojan'), list all Metasploit modules "
-            "('source=metasploit'), or find popular Python exploits ('language=python, min_stars=50')."
+            "('source=metasploit'), find popular Python exploits ('language=python, min_stars=50'), "
+            "get exploits for a specific CVE ('cve=CVE-2024-3400'), or find all exploits "
+            "for a vendor ('vendor=mitel')."
         ),
         inputSchema={
             "type": "object",
@@ -158,6 +160,9 @@ TOOLS = [
                 "author": {"type": "string", "description": "Filter by author name"},
                 "min_stars": {"type": "integer", "description": "Minimum GitHub stars"},
                 "has_code": {"type": "boolean", "description": "Only exploits with downloadable code"},
+                "cve": {"type": "string", "description": "Filter by CVE ID (e.g. 'CVE-2024-3400') — returns all exploits for that CVE"},
+                "vendor": {"type": "string", "description": "Filter by vendor name (e.g. 'mitel', 'fortinet') — returns exploits for all CVEs affecting that vendor"},
+                "product": {"type": "string", "description": "Filter by product name (e.g. 'micollab', 'pan-os')"},
                 "sort": {"type": "string", "enum": ["newest", "stars_desc"], "description": "Sort order"},
                 "per_page": {"type": "integer", "description": "Results per page (1-25, default: 10)"},
             },
@@ -441,6 +446,12 @@ def _tool_search_exploits(args: dict) -> str:
         params["min_stars"] = val
     if args.get("has_code") is not None:
         params["has_code"] = args["has_code"]
+    if args.get("cve"):
+        params["cve"] = validators.validate_cve_id(args["cve"])
+    if args.get("vendor"):
+        params["vendor"] = validators.validate_vendor(args["vendor"])
+    if args.get("product"):
+        params["product"] = validators.validate_product(args["product"])
     if args.get("sort"):
         s = args["sort"]
         if s not in ("newest", "stars_desc"):
