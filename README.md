@@ -164,6 +164,10 @@ After restarting your AI client, you should see 14 tools available. Try asking:
 | Connection timeout errors | Check that you can reach `https://exploit-intel.com` from your machine |
 | 0 tools showing | Restart Cursor/Claude Desktop after editing the MCP config |
 
+## Demo
+
+[![asciicast](https://asciinema.org/a/hSVPAlO9qNqQIxug.svg)](https://asciinema.org/a/hSVPAlO9qNqQIxug)
+
 ## What Questions Can You Ask?
 
 Below are real questions tested against the live platform, with actual output.
