@@ -35,7 +35,69 @@ With this MCP server, your AI assistant can:
 | `get_platform_stats` | Platform-wide counts and data freshness |
 | `check_health` | API health and ingestion source timestamps |
 
-## Setup
+## Installation
+
+### Requirements
+
+- **Python 3.10 or newer** (check with `python3 --version` or `python --version`)
+- **pip** (comes with Python on most systems)
+- An MCP-compatible AI client (Cursor IDE, Claude Desktop, etc.)
+
+### Kali Linux / Debian / Ubuntu
+
+```bash
+# Python 3 is pre-installed on Kali. Install pip if needed:
+sudo apt update && sudo apt install -y python3-pip python3-venv
+
+# Clone and install
+git clone https://github.com/exploit-intel/eip-mcp.git
+cd eip-mcp
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+```
+
+> **Kali users**: If you see `error: externally-managed-environment`, use the virtual environment method above. Kali 2024+ enforces PEP 668 which blocks global pip installs.
+
+### macOS
+
+```bash
+# Install Python 3 via Homebrew if needed
+brew install python3
+
+# Clone and install
+git clone https://github.com/exploit-intel/eip-mcp.git
+cd eip-mcp
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+```
+
+### Windows
+
+```powershell
+# Install Python 3 from https://python.org (check "Add to PATH" during install)
+
+# Clone and install
+git clone https://github.com/exploit-intel/eip-mcp.git
+cd eip-mcp
+python -m venv .venv
+.venv\Scripts\activate
+pip install -e .
+```
+
+### Arch Linux / Manjaro
+
+```bash
+sudo pacman -S python python-pip
+git clone https://github.com/exploit-intel/eip-mcp.git
+cd eip-mcp
+python -m venv .venv
+source .venv/bin/activate
+pip install -e .
+```
+
+## Connecting to Your AI Client
 
 ### Cursor IDE
 
@@ -45,7 +107,7 @@ Add to `.cursor/mcp.json` in your workspace (or globally at `~/.cursor/mcp.json`
 {
   "mcpServers": {
     "eip": {
-      "command": "/path/to/your/venv/bin/python3",
+      "command": "/absolute/path/to/eip-mcp/.venv/bin/python3",
       "args": ["-m", "eip_mcp"],
       "env": {}
     }
@@ -53,15 +115,17 @@ Add to `.cursor/mcp.json` in your workspace (or globally at `~/.cursor/mcp.json`
 }
 ```
 
+> **Important**: Use the absolute path to the Python binary inside the virtual environment. On macOS/Linux this is `.venv/bin/python3`, on Windows it's `.venv\Scripts\python.exe`.
+
 ### Claude Desktop
 
-Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows):
+**macOS** — add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
     "eip": {
-      "command": "/path/to/your/venv/bin/python3",
+      "command": "/absolute/path/to/eip-mcp/.venv/bin/python3",
       "args": ["-m", "eip_mcp"],
       "env": {}
     }
@@ -69,14 +133,35 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS)
 }
 ```
 
-### Install
+**Windows** — add to `%APPDATA%\Claude\claude_desktop_config.json`:
 
-```bash
-cd eip-mcp
-pip install -e .
+```json
+{
+  "mcpServers": {
+    "eip": {
+      "command": "C:\\path\\to\\eip-mcp\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "eip_mcp"],
+      "env": {}
+    }
+  }
+}
 ```
 
-After restarting your AI client, you should see 14 tools available. Try: *"Show me all trojan exploits"*
+### Verify
+
+After restarting your AI client, you should see 14 tools available. Try asking:
+
+> "Show me all trojan exploits"
+
+### Troubleshooting
+
+| Problem | Solution |
+|---|---|
+| MCP server not showing up | Make sure the path to Python is absolute and points inside the `.venv` |
+| `ModuleNotFoundError: eip_mcp` | Run `pip install -e .` inside the virtual environment |
+| `externally-managed-environment` | Use a virtual environment (see install instructions above) |
+| Connection timeout errors | Check that you can reach `https://exploit-intel.com` from your machine |
+| 0 tools showing | Restart Cursor/Claude Desktop after editing the MCP config |
 
 ## What Questions Can You Ask?
 
