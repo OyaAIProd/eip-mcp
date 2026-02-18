@@ -1,4 +1,6 @@
-# eip-mcp
+# Exploit Intel Platform MCP Server
+
+Package/command: `eip-mcp`
 
 <p align="center">
   <img src="https://exploit-intel.com/static/brand/mark-cyan.svg" width="160" alt="Exploit Intel Platform (EIP)" />
