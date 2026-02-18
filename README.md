@@ -2,6 +2,17 @@
 
 An MCP (Model Context Protocol) server that gives AI assistants access to the [Exploit Intelligence Platform](https://exploit-intel.com) — 370K+ vulnerabilities and 105K+ exploits from NVD, CISA KEV, EPSS, ExploitDB, Metasploit, GitHub, and more.
 
+Part of the same project family:
+- [`eip-search`](https://github.com/exploit-intel/eip-search) — terminal client
+- [`eip-mcp`](https://github.com/exploit-intel/eip-mcp) — MCP server for AI assistants
+
+## Highlights
+
+- Give AI assistants real-time vulnerability and exploit intelligence
+- Query CVEs with rich filters and ranked exploit context
+- Include AI exploit analysis, MITRE ATT&CK mapping, and trojan indicators
+- Generate pentest findings directly from CVE data
+
 ## What This Enables
 
 With this MCP server, your AI assistant can:
