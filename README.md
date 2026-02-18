@@ -688,6 +688,62 @@ For higher rate limits, set an API key in the MCP config:
 
 No API key is required. The public API allows 60 requests/minute.
 
+## Building Packages
+
+### Build Dependencies
+
+| Target | Requirements |
+|---|---|
+| `make build` | Python 3, `build` module (`pip install build`) |
+| `make check` / `make pypi` | `twine` (`pip install twine`) |
+| `make deb` | Docker |
+| `make tag-release` | Python 3 (version bump only — CI handles the rest) |
+| `make release` | All of the above + `gh` CLI ([cli.github.com](https://cli.github.com)) |
+
+Install everything at once:
+
+```bash
+pip install build twine
+# Docker: https://docs.docker.com/get-docker/
+# gh CLI: https://cli.github.com
+```
+
+### PyPI (wheel + sdist)
+
+```bash
+make build          # build dist/*.whl and dist/*.tar.gz
+make check          # validate with twine
+make pypi           # upload to PyPI
+```
+
+### .deb Packages
+
+Build for a single distro or all four supported targets:
+
+```bash
+make deb DISTRO=ubuntu-jammy      # Ubuntu 22.04
+make deb DISTRO=ubuntu-noble      # Ubuntu 24.04
+make deb DISTRO=debian-bookworm   # Debian 12
+make deb DISTRO=kali              # Kali Rolling
+make deb                          # all four
+```
+
+### Releasing
+
+**One-time setup:** add a `PYPI_API_TOKEN` repository secret in GitHub (Settings → Secrets → Actions).
+
+**Automated release (recommended)** — bumps version, commits, tags, and pushes. GitHub Actions builds PyPI packages + all 4 `.deb`s, uploads to PyPI, and creates a GitHub release with artifacts attached:
+
+```bash
+make tag-release VERSION=0.2.0
+```
+
+**Local release (alternative)** — does everything locally without CI:
+
+```bash
+make release VERSION=0.2.0
+```
+
 ## Dependencies
 
 - `mcp>=1.2.0` — Official MCP Python SDK
