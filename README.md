@@ -1,5 +1,16 @@
 # eip-mcp
 
+<p align="center">
+  <img src="https://exploit-intel.com/static/brand/mark-cyan.svg" width="160" alt="Exploit Intel Platform (EIP)" />
+</p>
+
+<p align="center">
+  <img src="https://exploit-intel.com/static/brand/mark-cyan.svg" width="64" alt="EIP cyan mark" />
+  <img src="https://exploit-intel.com/static/brand/mark-amber.svg" width="64" alt="EIP amber mark" />
+  <img src="https://exploit-intel.com/static/brand/mark-green.svg" width="64" alt="EIP green mark" />
+  <img src="https://exploit-intel.com/static/brand/mark-light.svg" width="64" alt="EIP light-warm mark" />
+</p>
+
 An MCP (Model Context Protocol) server that gives AI assistants access to the [Exploit Intelligence Platform](https://exploit-intel.com) — 370K+ vulnerabilities and 105K+ exploits from NVD, CISA KEV, EPSS, ExploitDB, Metasploit, GitHub, and more.
 
 Part of the same project family:
