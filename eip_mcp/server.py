@@ -479,6 +479,8 @@ async def handle_call_tool(name: str, arguments: dict[str, Any] | None):
                 return _tool_result(f"{cwe_display} not found in database.", is_error=True)
             if "author_name" in args:
                 return _tool_result(f"Author '{args['author_name']}' not found.", is_error=True)
+            if "alt_id" in args:
+                return _tool_result(f"No CVE found for '{args['alt_id']}'.", is_error=True)
             ident = args.get("cve_id", args.get("exploit_id", "?"))
             return _tool_result(f"Not found: {ident}", is_error=True)
         if exc.status_code == 429:

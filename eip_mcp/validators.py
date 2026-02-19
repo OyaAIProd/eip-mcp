@@ -61,7 +61,7 @@ def clean_string(value: str, max_len: int = MAX_STRING_LEN) -> str:
 def validate_vuln_id(raw: str) -> str:
     """Validate and normalize a vulnerability ID (CVE-ID or EIP-ID). Returns uppercase."""
     cleaned = clean_string(raw, max_len=20)
-    normalized = cleaned.upper().replace("\u2010", "-").replace("\u2013", "-").replace("\u2014", "-")
+    normalized = cleaned.upper().replace("\u2010", "-").replace("\u2011", "-").replace("\u2013", "-").replace("\u2014", "-")
     if not _CVE_RE.match(normalized) and not _EIP_RE.match(normalized):
         raise ValidationError(
             f"Invalid vulnerability ID format: '{raw}'. "
@@ -73,7 +73,7 @@ def validate_vuln_id(raw: str) -> str:
 def validate_cve_id(raw: str) -> str:
     """Validate and normalize a CVE ID specifically (for exploit search cve= filter)."""
     cleaned = clean_string(raw, max_len=20)
-    normalized = cleaned.upper().replace("\u2010", "-").replace("\u2013", "-").replace("\u2014", "-")
+    normalized = cleaned.upper().replace("\u2010", "-").replace("\u2011", "-").replace("\u2013", "-").replace("\u2014", "-")
     if not _CVE_RE.match(normalized):
         raise ValidationError(
             f"Invalid CVE ID format: '{raw}'. Expected: CVE-YYYY-NNNNN (e.g. CVE-2024-3400)"
