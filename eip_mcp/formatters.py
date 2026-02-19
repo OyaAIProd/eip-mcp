@@ -11,6 +11,22 @@ from typing import Any
 
 from eip_mcp.validators import MAX_CODE_SIZE
 
+
+def _truncate(text: str, limit: int) -> str:
+    """Truncate text at a sentence or word boundary, never mid-word."""
+    if len(text) <= limit:
+        return text
+    # Try to find a sentence boundary (. ! ?) before the limit
+    for end in (". ", ".\n", "! ", "? "):
+        idx = text.rfind(end, 0, limit)
+        if idx > limit * 0.5:
+            return text[:idx + 1] + " ..."
+    # Fall back to last space before limit
+    idx = text.rfind(" ", 0, limit)
+    if idx > limit * 0.5:
+        return text[:idx] + " ..."
+    return text[:limit] + "..."
+
 # ---------------------------------------------------------------------------
 # Exploit ranking (same algorithm as eip-search CLI)
 # ---------------------------------------------------------------------------
@@ -136,11 +152,8 @@ def format_vuln_detail(data: dict) -> str:
         lines.append(" | ".join(meta))
         lines.append("")
 
-    # Description (cap at 500 chars for AI context efficiency)
-    if len(desc) > 500:
-        desc = desc[:500] + "..."
     lines.append("DESCRIPTION:")
-    lines.append(desc)
+    lines.append(_truncate(desc, 500))
     lines.append("")
 
     # Affected products
@@ -221,29 +234,32 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
     if modules:
         lines.append("  METASPLOIT MODULES:")
         for e in modules:
+            eid = e.get("id", "?")
             rank = e.get("exploit_rank") or ""
             rank_str = f"  Rank: {rank}" if rank else ""
-            lines.append(f"    - {e.get('source_id', '?')}  [ruby]{rank_str}")
+            lines.append(f"    - [id={eid}] {e.get('source_id', '?')}  [ruby]{rank_str}")
             _append_analysis_summary(lines, e, indent=6)
 
     if verified:
         lines.append("  VERIFIED (ExploitDB):")
         for e in verified:
+            eid = e.get("id", "?")
             lang = e.get("language") or ""
-            lines.append(f"    - {e.get('source_id', '?')}  [{lang}]  verified")
+            lines.append(f"    - [id={eid}] {e.get('source_id', '?')}  [{lang}]  verified")
             _append_analysis_summary(lines, e, indent=6)
 
     if pocs:
         shown = pocs[:10]
         lines.append("  PROOF OF CONCEPT:")
         for e in shown:
+            eid = e.get("id", "?")
             stars = e.get("github_stars")
             star_str = f"★{stars}" if stars is not None else ""
             src = e.get("source", "")
             lang = e.get("language") or ""
             llm = e.get("llm_classification") or ""
-            name = e.get("source_id") or f"exploit-{e.get('id', '?')}"
-            lines.append(f"    - {star_str:>6}  {src:<11} {name}  [{lang}] {llm}")
+            name = e.get("source_id") or f"exploit-{eid}"
+            lines.append(f"    - [id={eid}] {star_str:>6}  {src:<11} {name}  [{lang}] {llm}")
             _append_analysis_summary(lines, e, indent=6)
         if len(pocs) > 10:
             lines.append(f"    ... and {len(pocs) - 10} more PoCs")
@@ -251,12 +267,14 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
     if suspicious:
         lines.append("  *** SUSPICIOUS / TROJAN ***:")
         for e in suspicious:
-            name = e.get("source_id") or f"exploit-{e.get('id', '?')}"
+            eid = e.get("id", "?")
+            name = e.get("source_id") or f"exploit-{eid}"
             llm = (e.get("llm_classification") or "").upper()
-            lines.append(f"    - WARNING: {name}  [{llm}] — flagged by AI analysis")
+            lines.append(f"    - [id={eid}] WARNING: {name}  [{llm}] — flagged by AI analysis")
             _append_trojan_detail(lines, e, indent=6)
 
     lines.append("")
+    lines.append("  Use get_exploit_code with the exploit id to view source code.")
     return "\n".join(lines)
 
 
@@ -394,6 +412,7 @@ def format_stats(data: dict) -> str:
         "Exploit Intelligence Platform Statistics:\n"
         f"  Total Vulnerabilities: {data.get('total_vulns', 0):,}\n"
         f"  Published:             {data.get('published', 0):,}\n"
+        f"  With AI Titles:        {data.get('with_title', 0):,}\n"
         f"  With CVSS Scores:      {data.get('with_cvss', 0):,}\n"
         f"  With EPSS Scores:      {data.get('with_epss', 0):,}\n"
         f"  Critical Severity:     {data.get('critical_count', 0):,}\n"
@@ -484,16 +503,12 @@ def format_finding(data: dict, target: str | None, notes: str | None) -> str:
         f"# {cve}: {title}",
         "",
         f"**Severity:** {sev}",
+        f"**CVSS v3 Score:** {f'{cvss:.1f}  ({cvss_vec})' if cvss is not None else 'N/A'}",
+        f"**EPSS Score:** {f'{epss*100:.1f}% probability of exploitation' if epss is not None else 'N/A'}",
+        f"**CISA KEV:** {'Yes — confirmed actively exploited in the wild' if is_kev else 'No'}",
+        f"**CWE:** {', '.join(cwes) if cwes else 'N/A'}",
+        "",
     ]
-    if cvss is not None:
-        lines.append(f"**CVSS v3 Score:** {cvss:.1f}  ({cvss_vec})")
-    if epss is not None:
-        lines.append(f"**EPSS Score:** {epss*100:.1f}% probability of exploitation")
-    if is_kev:
-        lines.append("**CISA KEV:** Yes — confirmed actively exploited in the wild")
-    if cwes:
-        lines.append(f"**CWE:** {', '.join(cwes)}")
-    lines.append("")
 
     if target:
         lines.append(f"**Affected Target:** {target}")
@@ -501,22 +516,28 @@ def format_finding(data: dict, target: str | None, notes: str | None) -> str:
 
     lines.append("## Description")
     lines.append("")
-    lines.append(desc[:800])
+    lines.append(_truncate(desc, 800))
     lines.append("")
 
+    lines.append("## Affected Products")
+    lines.append("")
     if products:
-        lines.append("## Affected Products")
-        lines.append("")
         for p in products[:5]:
             v = p.get("vendor") or "?"
             pr = p.get("product") or "?"
             lines.append(f"- {v}/{pr}")
-        lines.append("")
+        if len(products) > 5:
+            lines.append(f"- ... and {len(products) - 5} more")
+    else:
+        lines.append("N/A")
+    lines.append("")
 
+    lines.append("## Exploit Availability")
+    lines.append("")
     if exploits:
         msf = [e for e in exploits if e.get("source") == "metasploit"]
         edb = [e for e in exploits if e.get("source") == "exploitdb" and e.get("verified")]
-        lines.append(f"## Exploit Availability ({len(exploits)} public exploits)")
+        lines.append(f"{len(exploits)} public exploit(s) identified.")
         lines.append("")
         if msf:
             for e in msf:
@@ -526,27 +547,35 @@ def format_finding(data: dict, target: str | None, notes: str | None) -> str:
                 lines.append(f"- **ExploitDB (verified):** {e.get('source_id', '?')}")
         if not msf and not edb:
             lines.append(f"- {len(exploits)} public PoC(s) available on GitHub/nomi-sec")
-        lines.append("")
+    else:
+        lines.append("No public exploits identified.")
+    lines.append("")
 
-        # Include MITRE ATT&CK techniques from best-analyzed exploit
-        all_techniques = set()
-        for e in exploits:
-            analysis = e.get("llm_analysis") or {}
-            for t in analysis.get("mitre_techniques") or []:
-                all_techniques.add(str(t))
-        if all_techniques:
-            lines.append("## MITRE ATT&CK Techniques")
-            lines.append("")
-            for t in sorted(all_techniques):
-                lines.append(f"- {t}")
-            lines.append("")
+    # MITRE ATT&CK techniques
+    all_techniques = set()
+    for e in exploits:
+        analysis = e.get("llm_analysis") or {}
+        for t in analysis.get("mitre_techniques") or []:
+            all_techniques.add(str(t))
+    lines.append("## MITRE ATT&CK Techniques")
+    lines.append("")
+    if all_techniques:
+        for t in sorted(all_techniques):
+            lines.append(f"- {t}")
+    else:
+        lines.append("N/A")
+    lines.append("")
 
+    lines.append("## References")
+    lines.append("")
     if refs:
-        lines.append("## References")
-        lines.append("")
         for r in refs[:5]:
             lines.append(f"- {r.get('url', '?')}")
-        lines.append("")
+        if len(refs) > 5:
+            lines.append(f"- ... and {len(refs) - 5} more")
+    else:
+        lines.append("N/A")
+    lines.append("")
 
     if notes:
         lines.append("## Tester Notes")
@@ -573,18 +602,19 @@ def format_exploit_search(data: dict) -> str:
 
     lines = [f"Found {total:,} exploits (page {page}/{total_pages}):\n"]
     for e in items:
+        eid = e.get("id", "?")
         stars = e.get("github_stars")
         star_str = f"★{stars}" if stars is not None else ""
         src = e.get("source", "?")
         lang = e.get("language") or ""
         llm = e.get("llm_classification") or ""
-        name = e.get("source_id") or f"exploit-{e.get('id', '?')}"
+        name = e.get("source_id") or f"exploit-{eid}"
         cve = e.get("cve_id") or "no-CVE"
         sev = (e.get("severity_label") or "?").upper()
         cvss = e.get("cvss_v3_score")
         cvss_str = f"CVSS:{cvss:.1f}" if cvss is not None else ""
 
-        lines.append(f"  {star_str:>6}  {src:<12} {name}")
+        lines.append(f"  [id={eid}] {star_str:>6}  {src:<12} {name}")
         lines.append(f"         {cve}  {sev}  {cvss_str}  [{lang}] {llm}")
 
         # Show analysis inline when available
@@ -649,12 +679,13 @@ def format_author_detail(data: dict) -> str:
     if exploits:
         lines.append("Exploits:")
         for e in exploits:
+            eid = e.get("id", "?")
             stars = e.get("github_stars")
             star_str = f"★{stars}" if stars is not None else ""
             cve = e.get("cve_id") or "no-CVE"
-            name_str = e.get("source_id") or f"exploit-{e.get('id', '?')}"
+            name_str = e.get("source_id") or f"exploit-{eid}"
             llm = e.get("llm_classification") or ""
-            lines.append(f"  {star_str:>6}  {cve}  {name_str}  {llm}")
+            lines.append(f"  [id={eid}] {star_str:>6}  {cve}  {name_str}  {llm}")
     else:
         lines.append("No exploits found.")
 
@@ -698,10 +729,7 @@ def format_cwe_detail(data: dict) -> str:
         lines.append(f"Parent: {parent['cwe_id']} ({parent['name']})")
 
     if data.get("description"):
-        desc = data["description"][:500]
-        if len(data["description"]) > 500:
-            desc += "..."
-        lines.append(f"\nDescription:\n{desc}")
+        lines.append(f"\nDescription:\n{_truncate(data['description'], 500)}")
 
     return "\n".join(lines)
 

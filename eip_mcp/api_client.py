@@ -88,8 +88,10 @@ def _handle(resp: httpx.Response) -> dict[str, Any]:
     if resp.status_code == 429:
         retry = resp.headers.get("Retry-After", "60")
         raise APIError(429, f"Rate limited. Retry after {retry}s.")
+    if resp.status_code == 403:
+        raise APIError(403, "Request blocked (likely contains suspicious patterns). Try rephrasing.")
     if resp.status_code >= 400:
-        raise APIError(resp.status_code, f"API error: HTTP {resp.status_code}")
+        raise APIError(resp.status_code, f"HTTP {resp.status_code}")
     try:
         return resp.json()
     except Exception:

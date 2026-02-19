@@ -13,13 +13,14 @@ import re
 # ---------------------------------------------------------------------------
 
 _CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,7}$")
+_EIP_RE = re.compile(r"^EIP-\d{4}-\d{4,7}$")
 _SEVERITIES = frozenset({"critical", "high", "medium", "low"})
 _SORT_OPTIONS = frozenset({"newest", "oldest", "cvss_desc", "epss_desc", "relevance"})
 _ECOSYSTEMS = frozenset({"npm", "pip", "maven", "go", "crates", "nuget", "rubygems", "composer"})
 _ATTACK_TYPES = frozenset({"rce", "sqli", "xss", "dos", "lpe", "auth_bypass", "info_leak", "deserialization", "other"})
 _COMPLEXITIES = frozenset({"trivial", "simple", "moderate", "complex"})
 _RELIABILITIES = frozenset({"reliable", "unreliable", "untested"})
-_SOURCES = frozenset({"github", "metasploit", "exploitdb", "nomisec", "ghsa", "writeup"})
+_SOURCES = frozenset({"github", "metasploit", "exploitdb", "nomisec", "writeup"})
 _LLM_CLASSIFICATIONS = frozenset({"working_poc", "trojan", "suspicious", "scanner", "stub", "writeup", "tool"})
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _TECH_NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,49}$")
@@ -57,8 +58,20 @@ def clean_string(value: str, max_len: int = MAX_STRING_LEN) -> str:
 # CVE / EIP ID validators
 # ---------------------------------------------------------------------------
 
+def validate_vuln_id(raw: str) -> str:
+    """Validate and normalize a vulnerability ID (CVE-ID or EIP-ID). Returns uppercase."""
+    cleaned = clean_string(raw, max_len=20)
+    normalized = cleaned.upper().replace("\u2010", "-").replace("\u2013", "-").replace("\u2014", "-")
+    if not _CVE_RE.match(normalized) and not _EIP_RE.match(normalized):
+        raise ValidationError(
+            f"Invalid vulnerability ID format: '{raw}'. "
+            f"Expected: CVE-YYYY-NNNNN or EIP-YYYY-NNNNN (e.g. CVE-2024-3400)"
+        )
+    return normalized
+
+
 def validate_cve_id(raw: str) -> str:
-    """Validate and normalize a CVE ID. Returns uppercase."""
+    """Validate and normalize a CVE ID specifically (for exploit search cve= filter)."""
     cleaned = clean_string(raw, max_len=20)
     normalized = cleaned.upper().replace("\u2010", "-").replace("\u2013", "-").replace("\u2014", "-")
     if not _CVE_RE.match(normalized):
@@ -102,6 +115,36 @@ def validate_epss(raw) -> float:
         raise ValidationError(f"EPSS score must be a number, got: '{raw}'")
     if val < 0.0 or val > 1.0:
         raise ValidationError(f"EPSS score must be 0.0-1.0, got: {val}")
+    return val
+
+
+def validate_year(raw) -> int:
+    """Validate CVE year (1999-2030)."""
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        raise ValidationError(f"year must be an integer, got: '{raw}'")
+    if val < 1999 or val > 2030:
+        raise ValidationError(f"year must be 1999-2030, got: {val}")
+    return val
+
+
+def validate_date(raw: str) -> str:
+    """Validate date string (YYYY-MM-DD format)."""
+    cleaned = clean_string(raw, max_len=10)
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", cleaned):
+        raise ValidationError(f"Invalid date format: '{raw}'. Expected: YYYY-MM-DD")
+    return cleaned
+
+
+def validate_page(raw) -> int:
+    """Validate page number (1+)."""
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        raise ValidationError(f"page must be an integer, got: '{raw}'")
+    if val < 1:
+        raise ValidationError(f"page must be >= 1, got: {val}")
     return val
 
 

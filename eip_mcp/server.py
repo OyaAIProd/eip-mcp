@@ -168,7 +168,11 @@ TOOLS = [
                 "cwe": {"type": "string", "description": "Filter by CWE ID (e.g. '79' or 'CWE-79')"},
                 "min_cvss": {"type": "number", "description": "Minimum CVSS score (0-10)"},
                 "min_epss": {"type": "number", "description": "Minimum EPSS score (0-1)"},
+                "year": {"type": "integer", "description": "Filter by CVE year (e.g. 2024)"},
+                "date_from": {"type": "string", "description": "Start date for CVE publication (YYYY-MM-DD)"},
+                "date_to": {"type": "string", "description": "End date for CVE publication (YYYY-MM-DD)"},
                 "sort": {"type": "string", "enum": ["newest", "oldest", "cvss_desc", "epss_desc", "relevance"], "description": "Sort order (default: newest)"},
+                "page": {"type": "integer", "description": "Page number (default: 1)"},
                 "per_page": {"type": "integer", "description": "Results per page (1-25, default: 10)"},
             },
         },
@@ -176,19 +180,19 @@ TOOLS = [
     types.Tool(
         name="get_vulnerability",
         description=(
-            "Get a full intelligence brief for a specific CVE. Returns detailed "
-            "information including CVSS score and vector, EPSS exploitation probability, "
-            "CISA KEV status, description, affected products, ranked exploits (grouped "
-            "by Metasploit modules, verified ExploitDB, GitHub PoCs, and trojans), "
-            "Nuclei scanner templates with recon dorks, alternate identifiers, and "
-            "references. Use this when you need deep detail on a specific vulnerability. "
+            "Get a full intelligence brief for a specific vulnerability. Accepts both "
+            "CVE-IDs (e.g. CVE-2024-3400) and EIP-IDs (e.g. EIP-2026-12345 for pre-CVE entries). "
+            "Returns detailed information including CVSS score and vector, EPSS exploitation "
+            "probability, CISA KEV status, description, affected products, ranked exploits "
+            "(grouped by Metasploit modules, verified ExploitDB, GitHub PoCs, and trojans), "
+            "Nuclei scanner templates with recon dorks, alternate identifiers, and references. "
             "Exploits are ranked by quality: Metasploit modules first (peer-reviewed), "
             "then verified ExploitDB, then GitHub by stars. Trojans are flagged at the bottom."
         ),
         inputSchema={
             "type": "object",
             "properties": {
-                "cve_id": {"type": "string", "description": "CVE identifier (e.g. 'CVE-2024-3400')"},
+                "cve_id": {"type": "string", "description": "CVE or EIP identifier (e.g. 'CVE-2024-3400' or 'EIP-2026-12345')"},
             },
             "required": ["cve_id"],
         },
@@ -196,16 +200,17 @@ TOOLS = [
     types.Tool(
         name="get_exploit_code",
         description=(
-            "Retrieve the source code of a specific exploit by its exploit ID. "
-            "Returns syntax-highlighted code from the exploit archive. If no file_path "
-            "is specified, auto-selects the most relevant code file. Use this to "
-            "analyze exploit mechanics, understand attack techniques, or review PoC code. "
-            "Get the exploit_id from a get_vulnerability result (listed in the exploits section)."
+            "Retrieve the source code of a specific exploit by its platform ID. "
+            "IMPORTANT: Use the platform's internal ID shown as [id=XXXXX] in results, "
+            "NOT the ExploitDB number (EDB-XXXXX). These are different numbering systems. "
+            "Returns code from the exploit archive. If no file_path is specified, "
+            "auto-selects the most relevant code file. Use this to analyze exploit "
+            "mechanics, understand attack techniques, or review PoC code."
         ),
         inputSchema={
             "type": "object",
             "properties": {
-                "exploit_id": {"type": "integer", "description": "Exploit ID (from search or vulnerability detail results)"},
+                "exploit_id": {"type": "integer", "description": "Platform exploit ID (the [id=XXXXX] number from results — NOT the EDB number)"},
                 "file_path": {"type": "string", "description": "Specific file path to view (optional — auto-selects if omitted)"},
             },
             "required": ["exploit_id"],
@@ -214,15 +219,15 @@ TOOLS = [
     types.Tool(
         name="get_nuclei_templates",
         description=(
-            "Get Nuclei scanner templates and recon dorks for a CVE. Returns template "
-            "metadata, severity, verification status, tags, and ready-to-use Shodan, "
-            "FOFA, and Google dork queries for target identification. Use this to plan "
-            "scanning or reconnaissance for a specific vulnerability."
+            "Get Nuclei scanner templates and recon dorks for a vulnerability. Returns "
+            "template metadata, severity, verification status, tags, and ready-to-use "
+            "Shodan, FOFA, and Google dork queries for target identification. Accepts "
+            "both CVE-IDs and EIP-IDs. Use this to plan scanning or reconnaissance."
         ),
         inputSchema={
             "type": "object",
             "properties": {
-                "cve_id": {"type": "string", "description": "CVE identifier (e.g. 'CVE-2024-27198')"},
+                "cve_id": {"type": "string", "description": "CVE or EIP identifier (e.g. 'CVE-2024-27198')"},
             },
             "required": ["cve_id"],
         },
@@ -249,7 +254,7 @@ TOOLS = [
         name="search_exploits",
         description=(
             "Search and browse exploits across the entire platform. Filter by source "
-            "(github, metasploit, exploitdb, nomisec, ghsa), language (python, ruby, etc.), "
+            "(github, metasploit, exploitdb, nomisec), language (python, ruby, etc.), "
             "LLM classification (working_poc, trojan, suspicious, scanner, stub, writeup), "
             "author name, minimum GitHub stars, code availability, CVE ID, vendor, or product. "
             "Also filter by AI analysis fields: attack_type (RCE, SQLi, XSS, DoS, LPE, "
@@ -264,7 +269,7 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "source": {"type": "string", "description": "Filter by source: github, metasploit, exploitdb, nomisec, ghsa, writeup"},
+                "source": {"type": "string", "description": "Filter by source: github (direct GitHub crawl, ~400), metasploit (~3,900 modules), exploitdb (~52K), nomisec (GitHub PoCs via nomi-sec, ~19K — most GitHub exploits are here), writeup (reference writeups)"},
                 "language": {"type": "string", "description": "Filter by language: python, ruby, go, c, etc."},
                 "llm_classification": {"type": "string", "description": "Filter by LLM classification: working_poc, trojan, suspicious, scanner, stub, writeup, tool"},
                 "attack_type": {"type": "string", "description": "Filter by attack type from AI analysis: RCE, SQLi, XSS, DoS, LPE, auth_bypass, info_leak, deserialization, other"},
@@ -278,6 +283,7 @@ TOOLS = [
                 "vendor": {"type": "string", "description": "Filter by vendor name (e.g. 'mitel', 'fortinet') — returns exploits for all CVEs affecting that vendor"},
                 "product": {"type": "string", "description": "Filter by product name (e.g. 'micollab', 'pan-os')"},
                 "sort": {"type": "string", "enum": ["newest", "stars_desc"], "description": "Sort order"},
+                "page": {"type": "integer", "description": "Page number (default: 1)"},
                 "per_page": {"type": "integer", "description": "Results per page (1-25, default: 10)"},
             },
         },
@@ -292,6 +298,7 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
+                "page": {"type": "integer", "description": "Page number (default: 1)"},
                 "per_page": {"type": "integer", "description": "Results per page (1-50, default: 25)"},
             },
         },
@@ -370,18 +377,19 @@ TOOLS = [
     types.Tool(
         name="generate_finding",
         description=(
-            "Generate a pentest report finding in Markdown format for a specific CVE. "
-            "Fetches full vulnerability detail and formats it as a professional finding "
+            "Generate a pentest report finding in Markdown format for a specific "
+            "vulnerability. Fetches full detail and formats it as a professional finding "
             "with severity, CVSS, description, affected products, exploit availability, "
-            "and references. Optionally include the target system tested and tester notes. "
-            "The output is ready to paste into a pentest report. "
+            "and references. Accepts both CVE-IDs and EIP-IDs. Optionally include the "
+            "target system tested and tester notes. The output is ready to paste into "
+            "a pentest report. "
             "Example: cve_id='CVE-2024-3400', target='fw.corp.example.com', "
             "notes='Confirmed RCE via GlobalProtect gateway'."
         ),
         inputSchema={
             "type": "object",
             "properties": {
-                "cve_id": {"type": "string", "description": "CVE identifier (e.g. 'CVE-2024-3400')"},
+                "cve_id": {"type": "string", "description": "CVE or EIP identifier (e.g. 'CVE-2024-3400')"},
                 "target": {"type": "string", "description": "Target system tested (e.g. 'fw.corp.example.com'). Optional."},
                 "notes": {"type": "string", "description": "Tester notes to include in the finding. Optional."},
             },
@@ -430,7 +438,13 @@ async def handle_call_tool(name: str, arguments: dict[str, Any] | None):
         return _tool_result(f"Validation error: {exc}", is_error=True)
     except api_client.APIError as exc:
         if exc.status_code == 404:
-            ident = args.get("cve_id", args.get("exploit_id", args.get("author_name", "?")))
+            if "cwe_id" in args:
+                cwe_val = args["cwe_id"]
+                cwe_display = cwe_val if str(cwe_val).upper().startswith("CWE-") else f"CWE-{cwe_val}"
+                return _tool_result(f"{cwe_display} not found in database.", is_error=True)
+            if "author_name" in args:
+                return _tool_result(f"Author '{args['author_name']}' not found.", is_error=True)
+            ident = args.get("cve_id", args.get("exploit_id", "?"))
             return _tool_result(f"Not found: {ident}", is_error=True)
         if exc.status_code == 429:
             return _tool_result(f"Rate limited by the EIP API. {exc.message}", is_error=True)
@@ -524,14 +538,22 @@ def _tool_search(args: dict) -> str:
         params["min_cvss"] = validators.validate_cvss(args["min_cvss"])
     if "min_epss" in args and args["min_epss"] is not None:
         params["min_epss"] = validators.validate_epss(args["min_epss"])
+    if "year" in args and args["year"] is not None:
+        params["year"] = validators.validate_year(args["year"])
+    if "date_from" in args and args["date_from"]:
+        params["date_from"] = validators.validate_date(args["date_from"])
+    if "date_to" in args and args["date_to"]:
+        params["date_to"] = validators.validate_date(args["date_to"])
     if "sort" in args and args["sort"]:
         params["sort"] = validators.validate_sort(args["sort"])
+    if "page" in args and args["page"] is not None:
+        params["page"] = validators.validate_page(args["page"])
     if "per_page" in args and args["per_page"] is not None:
         params["per_page"] = validators.validate_per_page(args["per_page"])
     else:
         params["per_page"] = 10
 
-    if not params or (len(params) == 1 and "per_page" in params):
+    if not params or all(k in ("per_page", "page") for k in params):
         raise ValidationError("Provide a search query or at least one filter.")
 
     data = api_client.search_vulns(params)
@@ -539,8 +561,8 @@ def _tool_search(args: dict) -> str:
 
 
 def _tool_get_vuln(args: dict) -> str:
-    cve_id = validators.validate_cve_id(args.get("cve_id", ""))
-    data = api_client.get_vuln_detail(cve_id)
+    vuln_id = validators.validate_vuln_id(args.get("cve_id", ""))
+    data = api_client.get_vuln_detail(vuln_id)
     return formatters.format_vuln_detail(data)
 
 
@@ -564,7 +586,7 @@ def _tool_get_code(args: dict) -> str:
 
 
 def _tool_get_nuclei(args: dict) -> str:
-    cve_id = validators.validate_cve_id(args.get("cve_id", ""))
+    cve_id = validators.validate_vuln_id(args.get("cve_id", ""))
     data = api_client.get_vuln_detail(cve_id)
     templates = data.get("nuclei_templates") or []
     if not templates:
@@ -621,6 +643,8 @@ def _tool_search_exploits(args: dict) -> str:
         if s not in ("newest", "stars_desc"):
             raise ValidationError("sort must be 'newest' or 'stars_desc'")
         params["sort"] = s
+    if "page" in args and args["page"] is not None:
+        params["page"] = validators.validate_page(args["page"])
     if args.get("per_page") is not None:
         params["per_page"] = validators.validate_per_page(args["per_page"])
     else:
@@ -632,8 +656,12 @@ def _tool_search_exploits(args: dict) -> str:
 
 def _tool_list_authors(args: dict) -> str:
     params: dict[str, Any] = {}
+    if "page" in args and args["page"] is not None:
+        params["page"] = validators.validate_page(args["page"])
     if args.get("per_page") is not None:
-        val = validators.validate_per_page(args["per_page"])
+        val = int(args["per_page"])
+        if val < 1 or val > 50:
+            raise ValidationError("per_page must be 1-50, got: " + str(val))
         params["per_page"] = val
     else:
         params["per_page"] = 25
@@ -672,14 +700,21 @@ def _tool_list_vendors() -> str:
 def _tool_audit_stack(args: dict) -> str:
     techs = validators.validate_technologies(args.get("technologies", ""))
     results: dict[str, dict] = {}
+    base_params = {
+        "has_exploits": True,
+        "min_cvss": 7.0,
+        "sort": "epss_desc",
+        "per_page": 10,
+    }
     for tech in techs:
         try:
-            data = api_client.search_vulns({
-                "product": tech,
-                "has_exploits": True,
-                "sort": "epss_desc",
-                "per_page": 10,
-            })
+            # Strategy 1: exact product match (works for single-word CPE names)
+            data = api_client.search_vulns({**base_params, "product": tech})
+            if data.get("total", 0) > 0:
+                results[tech] = data
+                continue
+            # Strategy 2: full-text search (catches natural names like "apache httpd")
+            data = api_client.search_vulns({**base_params, "q": tech})
             results[tech] = data
         except api_client.APIError:
             results[tech] = {"total": 0, "items": []}
@@ -687,7 +722,7 @@ def _tool_audit_stack(args: dict) -> str:
 
 
 def _tool_generate_finding(args: dict) -> str:
-    cve_id = validators.validate_cve_id(args.get("cve_id", ""))
+    cve_id = validators.validate_vuln_id(args.get("cve_id", ""))
     target = args.get("target")
     notes = args.get("notes")
     if target:
