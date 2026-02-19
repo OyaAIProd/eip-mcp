@@ -18,38 +18,44 @@ Part of the same project family:
 - Query CVEs with rich filters and ranked exploit context
 - Include AI exploit analysis, MITRE ATT&CK mapping, and trojan indicators
 - Generate pentest findings directly from CVE data
+- Every exploit includes a clickable source URL (GitHub, ExploitDB, Metasploit)
+- Nuclei templates include description, impact, and remediation text
 
 ## What This Enables
 
 With this MCP server, your AI assistant can:
 
-- Search vulnerabilities with 15+ filters (severity, vendor, product, EPSS, KEV, Nuclei)
+- Search vulnerabilities with 15+ filters (severity, vendor, product, EPSS, KEV, Nuclei, year, date range)
 - Search exploits by source, language, author, GitHub stars, or LLM classification
 - Get full CVE intelligence briefs with ranked exploits and trojan warnings
 - Find all exploits for a specific CVE, vendor, or product
+- Resolve alternate IDs (EDB-XXXXX, GHSA-XXXXX) to their CVE
+- Discover exact product names for any vendor (CPE product name lookup)
 - Look up exploit authors and their work
 - Browse CWE categories and vendor threat landscapes
 - Audit a tech stack for exploitable vulnerabilities
-- Generate pentest report findings from real CVE data
+- Generate pentest report findings from real CVE data (all sections present with N/A when data is absent)
 - Retrieve exploit source code for analysis
 - See MITRE ATT&CK techniques and deception indicators for trojans
 
-## Tools (14)
+## Tools (16)
 
 | Tool | Description |
 |---|---|
-| `search_vulnerabilities` | Search CVEs with filters: severity, vendor, product, ecosystem, CWE, CVSS/EPSS thresholds, KEV, Nuclei |
-| `get_vulnerability` | Full CVE intelligence brief with ranked exploits (with AI analysis, MITRE techniques), products, Nuclei templates, references |
-| `search_exploits` | Search exploits by source, language, LLM classification, author, stars, CVE, vendor, product. Also filter by AI analysis: attack_type (RCE, SQLi, XSS, DoS, LPE, auth_bypass, info_leak), complexity (trivial, simple, moderate, complex), reliability (reliable, unreliable, untested), and requires_auth |
-| `get_exploit_code` | Retrieve exploit source code by ID (auto-selects main file) |
-| `get_nuclei_templates` | Nuclei scanner templates with Shodan, FOFA, and Google dork queries |
+| `search_vulnerabilities` | Search CVEs with filters: severity, vendor, product, ecosystem, CWE, CVSS/EPSS thresholds, KEV, Nuclei, year, date range. Supports pagination. |
+| `get_vulnerability` | Full intelligence brief for a CVE or EIP-ID with ranked exploits (AI analysis, MITRE techniques, source URLs), products, Nuclei templates (with description/impact/remediation), references |
+| `search_exploits` | Search exploits by source, language, LLM classification, author, stars, CVE, vendor, product. Filter by AI analysis: attack_type, complexity, reliability, requires_auth. Paginated. |
+| `get_exploit_code` | Retrieve exploit source code by platform ID (auto-selects main file) |
+| `get_nuclei_templates` | Nuclei scanner templates with description, impact, remediation, and Shodan/FOFA/Google dork queries |
 | `list_authors` | Top exploit researchers ranked by exploit count |
 | `get_author` | Author profile with all their exploits and CVE context |
 | `list_cwes` | CWE categories ranked by vulnerability count |
 | `get_cwe` | CWE detail with description, exploit likelihood, parent hierarchy |
 | `list_vendors` | Software vendors ranked by vulnerability count |
-| `audit_stack` | Audit a comma-separated tech stack for exploitable CVEs, sorted by risk |
-| `generate_finding` | Generate a Markdown pentest report finding from a CVE |
+| `list_products` | Discover exact product names for a vendor (CPE name lookup with vuln counts) |
+| `lookup_alt_id` | Resolve alternate IDs (EDB-XXXXX, GHSA-XXXXX) to their CVE |
+| `audit_stack` | Audit a tech stack for critical/high severity CVEs with exploits, sorted by EPSS risk |
+| `generate_finding` | Generate a Markdown pentest report finding — all sections present with N/A when data is absent |
 | `get_platform_stats` | Platform-wide counts and data freshness |
 | `check_health` | API health and ingestion source timestamps |
 
@@ -198,7 +204,7 @@ Add to `.cursor/mcp.json` in your workspace (or globally at `~/.cursor/mcp.json`
 
 ### Verify
 
-After restarting your AI client, you should see 14 tools available. Try asking:
+After restarting your AI client, you should see 16 tools available. Try asking:
 
 > "Show me all trojan exploits"
 
@@ -646,7 +652,7 @@ This MCP server runs locally and proxies requests to the public EIP API over HTT
 
 Every parameter passes through strict validation:
 
-- **CVE IDs**: Regex `^CVE-\d{4}-\d{4,7}$`
+- **CVE/EIP IDs**: Regex `^(CVE|EIP)-\d{4}-\d{4,7}$`
 - **Exploit IDs**: Positive integers, capped at 2^31
 - **Strings**: Max 200 chars, null bytes rejected, control characters stripped
 - **Numerics**: CVSS 0-10, EPSS 0-1, per_page 1-25
