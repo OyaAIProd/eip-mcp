@@ -1,4 +1,4 @@
-.PHONY: release tag-release build clean check deb pypi
+.PHONY: release tag-release build clean check deb pypi pypi-release
 
 # ── Dependency checks ────────────────────────────────────────────────────────
 require = $(if $(shell command -v $(1) 2>/dev/null),,$(error "$(1)" not found. $(2)))
@@ -7,8 +7,8 @@ require = $(if $(shell command -v $(1) 2>/dev/null),,$(error "$(1)" not found. $
 #   make release VERSION=0.2.0
 #
 # This will: bump version, clean, build PyPI + .debs, upload to PyPI,
-# git commit, tag, push, and create a GitHub release with .debs attached.
-# Requires: pip install build twine, Docker, gh CLI
+# git commit, tag, push, and create a Codeberg release with .debs attached.
+# Requires: pip install build twine, Docker, tea CLI
 
 release:
 ifndef VERSION
@@ -17,7 +17,7 @@ endif
 	$(call require,python3,Install Python 3)
 	$(call require,twine,pip install twine)
 	$(call require,docker,Install Docker Desktop or docker-ce)
-	$(call require,gh,Install GitHub CLI: https://cli.github.com)
+	$(call require,tea,Install Gitea CLI: https://codeberg.org/gitea/tea)
 	@echo ""
 	@echo "==> Releasing eip-mcp $(VERSION)"
 	@echo ""
@@ -43,23 +43,51 @@ endif
 	git tag v$(VERSION)
 	git push
 	git push --tags
-	@# 7. GitHub release with .debs attached
-	@echo "--- Creating GitHub release"
-	gh release create v$(VERSION) \
+	@# 7. Codeberg release with .debs attached
+	@echo "--- Creating Codeberg release"
+	tea release create \
+		--tag v$(VERSION) \
 		--title "v$(VERSION)" \
-		--generate-notes \
-		dist/eip-mcp_$(VERSION)_*_all.deb
+		--asset dist/eip-mcp_$(VERSION)_*_all.deb
 	@echo ""
 	@echo "==> eip-mcp $(VERSION) released!"
+	@echo "    https://pypi.org/project/eip-mcp/$(VERSION)/"
+	@echo ""
+
+# ── PyPI-only release ───────────────────────────────────────────────────────
+#   make pypi-release VERSION=0.2.0
+#
+# Bumps version, builds, validates, and uploads to PyPI.
+# Does NOT require git push or Codeberg access.
+
+pypi-release:
+ifndef VERSION
+	$(error VERSION is required. Usage: make pypi-release VERSION=0.2.0)
+endif
+	$(call require,python3,Install Python 3)
+	$(call require,twine,pip install twine)
+	@echo ""
+	@echo "==> PyPI release eip-mcp $(VERSION)"
+	@echo ""
+	@echo "$(VERSION)" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$$' || \
+		(echo "ERROR: VERSION must be semver (e.g. 0.2.0), got: $(VERSION)" && exit 1)
+	@echo "--- Bumping version to $(VERSION)"
+	python3 scripts/bump_version.py $(VERSION)
+	$(MAKE) clean
+	$(MAKE) build
+	$(MAKE) check
+	$(MAKE) pypi
+	@echo ""
+	@echo "==> eip-mcp $(VERSION) uploaded to PyPI!"
 	@echo "    https://pypi.org/project/eip-mcp/$(VERSION)/"
 	@echo ""
 
 # ── Tag a release (CI builds + uploads) ──────────────────────────────────────
 #   make tag-release VERSION=0.2.0
 #
-# Bumps version, commits, tags, and pushes. GitHub Actions handles
+# Bumps version, commits, tags, and pushes. Codeberg Actions handles
 # building PyPI packages, .debs, uploading to PyPI, and creating
-# the GitHub release.
+# the Codeberg release.
 
 tag-release:
 ifndef VERSION
@@ -77,8 +105,7 @@ endif
 	git push
 	git push --tags
 	@echo ""
-	@echo "==> Tag v$(VERSION) pushed — GitHub Actions will build and release."
-	@echo "    Watch progress: gh run watch"
+	@echo "==> Tag v$(VERSION) pushed — Codeberg Actions will build and release."
 	@echo ""
 
 # ── Build sdist + wheel ───────────────────────────────────────────────────────

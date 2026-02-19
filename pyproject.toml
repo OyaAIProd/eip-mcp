@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eip-mcp"
-version = "0.1.3"
+version = "0.1.4"
 description = "MCP server for the Exploit Intelligence Platform — vulnerability and exploit intelligence for AI assistants"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -31,7 +31,7 @@ eip-mcp = "eip_mcp.server:main"
 
 [project.urls]
 Homepage = "https://exploit-intel.com"
-Repository = "https://github.com/exploit-intel/eip-mcp"
+Repository = "https://codeberg.org/exploit-intel/eip-mcp"
 
 [tool.setuptools.packages.find]
 include = ["eip_mcp*"]

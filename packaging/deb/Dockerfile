@@ -49,7 +49,7 @@ RUN mkdir /out && fpm \
     -v "${VERSION}" \
     -a all \
     --description "MCP server for the Exploit Intelligence Platform — vulnerability and exploit intelligence for AI assistants" \
-    --url "https://github.com/exploit-intel/eip-mcp" \
+    --url "https://codeberg.org/exploit-intel/eip-mcp" \
     --license "MIT" \
     --maintainer "Exploit Intelligence Platform" \
     --vendor "Exploit Intelligence Platform" \

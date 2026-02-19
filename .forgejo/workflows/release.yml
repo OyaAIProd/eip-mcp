@@ -1,0 +1,107 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: codeberg-medium
+    steps:
+      - name: Checkout
+        uses: https://code.forgejo.org/actions/checkout@v4
+
+      - name: Setup Python
+        uses: https://code.forgejo.org/actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: pip install build twine
+
+      - name: Build PyPI packages
+        run: make build
+
+      - name: Validate packages
+        run: make check
+
+      - name: Build .deb packages
+        run: |
+          VERSION=$(grep '^__version__' eip_mcp/__init__.py | cut -d'"' -f2)
+
+          # Install fpm
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ruby ruby-dev gcc make
+          sudo gem install --no-document fpm
+
+          # Install into a venv
+          python3 -m venv /opt/eip-mcp
+          /opt/eip-mcp/bin/pip install --no-cache-dir dist/*.whl
+
+          # Strip unnecessary files
+          find /opt/eip-mcp -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
+          rm -rf /opt/eip-mcp/lib/python*/site-packages/pip* \
+                 /opt/eip-mcp/lib/python*/site-packages/setuptools* \
+                 /opt/eip-mcp/lib/python*/site-packages/pkg_resources*
+
+          # Create CLI symlink
+          sudo mkdir -p /usr/local/bin
+          sudo ln -sf /opt/eip-mcp/bin/eip-mcp /usr/local/bin/eip-mcp
+
+          # Build .deb for each distro tag
+          for DISTRO_TAG in ubuntu-jammy ubuntu-noble debian-bookworm kali-rolling; do
+            fpm \
+              -s dir \
+              -t deb \
+              -n eip-mcp \
+              -v "${VERSION}" \
+              -a all \
+              --description "MCP server for the Exploit Intelligence Platform" \
+              --url "https://codeberg.org/exploit-intel/eip-mcp" \
+              --license "MIT" \
+              --maintainer "Exploit Intelligence Platform" \
+              --vendor "Exploit Intelligence Platform" \
+              --category utils \
+              --depends python3 \
+              --deb-no-default-config-files \
+              --before-install packaging/deb/preinst.sh \
+              --after-remove packaging/deb/postrm.sh \
+              -p "dist/eip-mcp_${VERSION}_${DISTRO_TAG}_all.deb" \
+              -C / \
+              opt/eip-mcp \
+              usr/local/bin/eip-mcp
+          done
+
+          ls -lh dist/*.deb
+
+      - name: Upload to PyPI
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: make pypi
+
+      - name: Create Release
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          API_URL="${{ github.server_url }}/api/v1/repos/${{ github.repository }}"
+
+          # Create release
+          RELEASE_ID=$(curl -sf -X POST \
+            -H "Authorization: token ${RELEASE_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "{\"tag_name\": \"${TAG}\", \"name\": \"${TAG}\", \"draft\": false, \"prerelease\": false}" \
+            "${API_URL}/releases" | jq -r '.id')
+
+          echo "Created release ${TAG} (id: ${RELEASE_ID})"
+
+          # Upload assets
+          for file in dist/*.deb dist/*.whl dist/*.tar.gz; do
+            [ -f "$file" ] || continue
+            echo "Uploading $(basename "$file")..."
+            curl -sf -X POST \
+              -H "Authorization: token ${RELEASE_TOKEN}" \
+              -F "attachment=@${file}" \
+              "${API_URL}/releases/${RELEASE_ID}/assets"
+          done

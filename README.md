@@ -9,8 +9,8 @@ Package/command: `eip-mcp`
 An MCP (Model Context Protocol) server that gives AI assistants access to the [Exploit Intelligence Platform](https://exploit-intel.com) — 370K+ vulnerabilities and 105K+ exploits from NVD, CISA KEV, EPSS, ExploitDB, Metasploit, GitHub, and more.
 
 Part of the same project family:
-- [`eip-search`](https://github.com/exploit-intel/eip-search) — terminal client
-- [`eip-mcp`](https://github.com/exploit-intel/eip-mcp) — MCP server for AI assistants
+- [`eip-search`](https://codeberg.org/exploit-intel/eip-search) — terminal client
+- [`eip-mcp`](https://codeberg.org/exploit-intel/eip-mcp) — MCP server for AI assistants
 
 ## Highlights
 
@@ -120,7 +120,7 @@ pipx install eip-mcp
 ### From Source (all platforms)
 
 ```bash
-git clone git@github.com:exploit-intel/eip-mcp.git
+git clone git@codeberg.org:exploit-intel/eip-mcp.git
 cd eip-mcp
 python3 -m venv .venv
 source .venv/bin/activate      # Linux/macOS
@@ -697,15 +697,15 @@ No API key is required. The public API allows 60 requests/minute.
 | `make build` | Python 3, `build` module (`pip install build`) |
 | `make check` / `make pypi` | `twine` (`pip install twine`) |
 | `make deb` | Docker |
-| `make tag-release` | Python 3 (version bump only — CI handles the rest) |
-| `make release` | All of the above + `gh` CLI ([cli.github.com](https://cli.github.com)) |
+| `make tag-release` | Python 3 (version bump only — Codeberg Actions handles the rest) |
+| `make release` | All of the above + `tea` CLI ([codeberg.org/gitea/tea](https://codeberg.org/gitea/tea)) |
 
 Install everything at once:
 
 ```bash
 pip install build twine
 # Docker: https://docs.docker.com/get-docker/
-# gh CLI: https://cli.github.com
+# tea CLI: https://codeberg.org/gitea/tea
 ```
 
 ### PyPI (wheel + sdist)
@@ -730,9 +730,9 @@ make deb                          # all four
 
 ### Releasing
 
-**One-time setup:** add a `PYPI_API_TOKEN` repository secret in GitHub (Settings → Secrets → Actions).
+**One-time setup:** add `PYPI_API_TOKEN` and `RELEASE_TOKEN` as repository secrets in Codeberg (Settings → Actions → Secrets).
 
-**Automated release (recommended)** — bumps version, commits, tags, and pushes. GitHub Actions builds PyPI packages + all 4 `.deb`s, uploads to PyPI, and creates a GitHub release with artifacts attached:
+**Automated release (recommended)** — bumps version, commits, tags, and pushes. Codeberg Actions builds PyPI packages + all 4 `.deb`s, uploads to PyPI, and creates a release with artifacts attached:
 
 ```bash
 make tag-release VERSION=0.2.0
