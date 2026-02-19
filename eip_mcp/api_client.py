@@ -198,3 +198,14 @@ def get_cwe(cwe_id: str) -> dict[str, Any]:
 def list_vendors() -> dict[str, Any]:
     """List vendors with vuln counts."""
     return _request_json("/api/v1/vendors")
+
+
+def list_vendor_products(vendor: str) -> dict[str, Any]:
+    """List products for a specific vendor."""
+    vendor_seg = _safe_path_segment(vendor)
+    return _request_json(f"/api/v1/vendors/{vendor_seg}/products")
+
+
+def lookup_alt_id(alt_id: str) -> dict[str, Any]:
+    """Look up a vulnerability by alternate ID (EDB-XXXXX, GHSA-XXXXX)."""
+    return _request_json("/api/v1/lookup", params={"alt_id": alt_id})

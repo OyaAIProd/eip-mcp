@@ -45,6 +45,8 @@ TOOL SELECTION GUIDE:
 - User asks about exploit authors → list_authors or get_author
 - User asks about vulnerability types or CWEs → list_cwes or get_cwe
 - User asks which vendors have the most vulns → list_vendors
+- User asks "what products does Microsoft have?" or needs exact product names → list_products
+- User has an EDB number or GHSA ID and wants the CVE → lookup_alt_id
 - User describes their tech stack and wants risk assessment → audit_stack
 - User wants Nuclei scanner templates or Shodan/FOFA/Google dorks → get_nuclei_templates
 - User needs a pentest report finding → generate_finding
@@ -353,6 +355,39 @@ TOOLS = [
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
+        name="list_products",
+        description=(
+            "List products for a specific vendor with vulnerability counts. Use this "
+            "to discover exact product names for filtering. Product names in the "
+            "database use CPE conventions (e.g. 'exchange_server' not 'exchange', "
+            "'windows_10' not 'windows 10'). Example: vendor='microsoft' returns "
+            "products like exchange_server, windows_10, office, edge_chromium."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "vendor": {"type": "string", "description": "Vendor name (e.g. 'microsoft', 'apache', 'fortinet')"},
+            },
+            "required": ["vendor"],
+        },
+    ),
+    types.Tool(
+        name="lookup_alt_id",
+        description=(
+            "Look up a vulnerability by an alternate identifier such as an ExploitDB "
+            "ID (EDB-XXXXX) or GitHub Security Advisory ID (GHSA-XXXXX). Returns the "
+            "matching CVE-ID with basic severity info. Use this when you have an EDB "
+            "number or GHSA ID and need to find the corresponding CVE."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "alt_id": {"type": "string", "description": "Alternate ID (e.g. 'EDB-48537', 'GHSA-jfh8-c2jp-5v3q')"},
+            },
+            "required": ["alt_id"],
+        },
+    ),
+    types.Tool(
         name="audit_stack",
         description=(
             "Audit a technology stack for exploitable vulnerabilities. Accepts a "
@@ -502,6 +537,10 @@ def _dispatch(name: str, args: dict[str, Any]) -> str:
         return _tool_get_cwe(args)
     elif name == "list_vendors":
         return _tool_list_vendors()
+    elif name == "list_products":
+        return _tool_list_products(args)
+    elif name == "lookup_alt_id":
+        return _tool_lookup_alt_id(args)
     elif name == "audit_stack":
         return _tool_audit_stack(args)
     elif name == "generate_finding":
@@ -691,6 +730,27 @@ def _tool_get_cwe(args: dict) -> str:
 def _tool_list_vendors() -> str:
     data = api_client.list_vendors()
     return formatters.format_vendors_list(data)
+
+
+def _tool_list_products(args: dict) -> str:
+    vendor = validators.validate_vendor(args.get("vendor", ""))
+    if not vendor:
+        raise ValidationError("vendor is required")
+    data = api_client.list_vendor_products(vendor)
+    return formatters.format_products_list(data)
+
+
+def _tool_lookup_alt_id(args: dict) -> str:
+    alt_id = validators.clean_string(args.get("alt_id", ""), max_len=100)
+    if not alt_id:
+        raise ValidationError("alt_id is required")
+    data = api_client.lookup_alt_id(alt_id)
+    cve = data.get("cve_id") or data.get("eip_id", "?")
+    title = data.get("title") or "No title"
+    sev = (data.get("severity_label") or "?").upper()
+    cvss = data.get("cvss_v3_score")
+    cvss_str = f"CVSS: {cvss:.1f}" if cvss is not None else ""
+    return f"{data.get('alt_id', alt_id)} → {cve}\n{title}  [{sev}]  {cvss_str}"
 
 
 # ---------------------------------------------------------------------------

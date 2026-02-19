@@ -238,6 +238,8 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
             rank = e.get("exploit_rank") or ""
             rank_str = f"  Rank: {rank}" if rank else ""
             lines.append(f"    - [id={eid}] {e.get('source_id', '?')}  [ruby]{rank_str}")
+            if e.get("source_url"):
+                lines.append(f"      {e['source_url']}")
             _append_analysis_summary(lines, e, indent=6)
 
     if verified:
@@ -246,6 +248,8 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
             eid = e.get("id", "?")
             lang = e.get("language") or ""
             lines.append(f"    - [id={eid}] {e.get('source_id', '?')}  [{lang}]  verified")
+            if e.get("source_url"):
+                lines.append(f"      {e['source_url']}")
             _append_analysis_summary(lines, e, indent=6)
 
     if pocs:
@@ -260,6 +264,8 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
             llm = e.get("llm_classification") or ""
             name = e.get("source_id") or f"exploit-{eid}"
             lines.append(f"    - [id={eid}] {star_str:>6}  {src:<11} {name}  [{lang}] {llm}")
+            if e.get("source_url"):
+                lines.append(f"      {e['source_url']}")
             _append_analysis_summary(lines, e, indent=6)
         if len(pocs) > 10:
             lines.append(f"    ... and {len(pocs) - 10} more PoCs")
@@ -354,6 +360,12 @@ def format_nuclei_templates(templates: list[dict], *, header: bool = False) -> s
             lines.append(f"  Author: {author}")
         if tags:
             lines.append(f"  Tags: {tags}")
+        if t.get("description"):
+            lines.append(f"  Description: {_truncate(t['description'], 200)}")
+        if t.get("impact"):
+            lines.append(f"  Impact: {t['impact']}")
+        if t.get("remediation"):
+            lines.append(f"  Remediation: {t['remediation']}")
 
         shodan = t.get("shodan_query")
         fofa = t.get("fofa_query")
@@ -541,10 +553,12 @@ def format_finding(data: dict, target: str | None, notes: str | None) -> str:
         lines.append("")
         if msf:
             for e in msf:
-                lines.append(f"- **Metasploit:** {e.get('source_id', '?')}  (rank: {e.get('exploit_rank', '?')})")
+                url = f" — {e['source_url']}" if e.get("source_url") else ""
+                lines.append(f"- **Metasploit:** {e.get('source_id', '?')}  (rank: {e.get('exploit_rank', '?')}){url}")
         if edb:
             for e in edb:
-                lines.append(f"- **ExploitDB (verified):** {e.get('source_id', '?')}")
+                url = f" — {e['source_url']}" if e.get("source_url") else ""
+                lines.append(f"- **ExploitDB (verified):** {e.get('source_id', '?')}{url}")
         if not msf and not edb:
             lines.append(f"- {len(exploits)} public PoC(s) available on GitHub/nomi-sec")
     else:
@@ -616,6 +630,8 @@ def format_exploit_search(data: dict) -> str:
 
         lines.append(f"  [id={eid}] {star_str:>6}  {src:<12} {name}")
         lines.append(f"         {cve}  {sev}  {cvss_str}  [{lang}] {llm}")
+        if e.get("source_url"):
+            lines.append(f"         {e['source_url']}")
 
         # Show analysis inline when available
         analysis = e.get("llm_analysis")
@@ -686,6 +702,8 @@ def format_author_detail(data: dict) -> str:
             name_str = e.get("source_id") or f"exploit-{eid}"
             llm = e.get("llm_classification") or ""
             lines.append(f"  [id={eid}] {star_str:>6}  {cve}  {name_str}  {llm}")
+            if e.get("source_url"):
+                lines.append(f"    {e['source_url']}")
     else:
         lines.append("No exploits found.")
 
@@ -737,6 +755,21 @@ def format_cwe_detail(data: dict) -> str:
 # ---------------------------------------------------------------------------
 # Vendors
 # ---------------------------------------------------------------------------
+
+def format_products_list(data: dict) -> str:
+    """Format products for a vendor."""
+    vendor = data.get("vendor", "?")
+    items = data.get("items", [])
+    if not items:
+        return f"No products found for vendor '{vendor}'."
+
+    lines = [f"Products for {vendor} ({data.get('total', len(items))} products):\n"]
+    for p in items:
+        lines.append(f"  {p['product']:40}  {p['vuln_count']:>5} vulns")
+
+    lines.append(f"\nUse these product names with search_vulnerabilities(vendor='{vendor}', product='...')")
+    return "\n".join(lines)
+
 
 def format_vendors_list(data: dict) -> str:
     """Format vendors index."""
