@@ -69,7 +69,7 @@ MULTI-TOOL WORKFLOWS:
 - "Write a finding for my report": call generate_finding with CVE, target, and notes
 """
 
-server = Server("eip-mcp", instructions=_INSTRUCTIONS)
+server = Server("eip-mcp", version=__version__, instructions=_INSTRUCTIONS)
 
 
 # ---------------------------------------------------------------------------
@@ -985,6 +985,11 @@ def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
         prog="eip-mcp",
         description="MCP server for the Exploit Intelligence Platform",
+    )
+    p.add_argument(
+        "--version", "-V",
+        action="version",
+        version=f"eip-mcp {__version__}",
     )
     p.add_argument(
         "--transport",
