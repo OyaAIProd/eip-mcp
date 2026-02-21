@@ -1,3 +1,3 @@
 """eip-mcp: MCP server for the Exploit Intelligence Platform."""
 
-__version__ = "0.3.2"
+__version__ = "0.3.3"
