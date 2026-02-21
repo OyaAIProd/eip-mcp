@@ -39,22 +39,27 @@ logger = logging.getLogger("eip-mcp")
 _INSTRUCTIONS = """You have access to the Exploit Intelligence Platform (EIP) — 370K+ vulnerabilities and 105K+ exploits from NVD, CISA KEV, EPSS, ExploitDB, Metasploit, GitHub, and nomi-sec.
 
 TOOL SELECTION GUIDE:
-- User asks about vulnerabilities for a vendor/product/technology → search_vulnerabilities
-- User mentions a specific CVE ID → get_vulnerability (full brief with ranked exploits, AI analysis, MITRE techniques)
-- User asks about exploits by source/language/author/classification → search_exploits
-- User asks "find reliable RCE exploits" or filters by attack type/complexity/reliability → search_exploits with attack_type, complexity, reliability, requires_auth filters
-- User asks about trojans or backdoored exploits → search_exploits with llm_classification=trojan
-- User asks for exploits targeting a specific CVE → search_exploits with cve= filter
-- User asks for all exploits from a vendor → search_exploits with vendor= filter
-- User asks about exploit authors → list_authors or get_author
-- User asks about vulnerability types or CWEs → list_cwes or get_cwe
-- User asks which vendors have the most vulns → list_vendors
-- User asks "what products does Microsoft have?" or needs exact product names → list_products
-- User has an EDB number or GHSA ID and wants the CVE → lookup_alt_id
-- User describes their tech stack and wants risk assessment → audit_stack
-- User wants Nuclei scanner templates or Shodan/FOFA/Google dorks → get_nuclei_templates
-- User needs a pentest report finding → generate_finding
-- User wants to read exploit source code → get_exploit_code
+- "What vulns affect OpenSSH?" or any vendor/product query → search_vulnerabilities (has full-text query= param)
+- Specific CVE ID mentioned → get_vulnerability (full brief with ranked exploits, AI analysis, MITRE ATT&CK)
+- "Find all Metasploit modules" or filter exploits by source/language/author → search_exploits (structured filters ONLY — no free-text query)
+- "Find reliable RCE exploits" → search_exploits with attack_type, complexity, reliability filters
+- "Exploits for CVE-2024-XXXX" → PREFER get_vulnerability (includes exploits). Use search_exploits with cve= only if you need to page through 50+ exploits.
+- Trojans or backdoored exploits → search_exploits with llm_classification=trojan
+- All exploits from a vendor → search_exploits with vendor= filter
+- Exploit authors → list_authors or get_author
+- Vulnerability types or CWEs → list_cwes or get_cwe
+- Which vendors have the most vulns → list_vendors
+- "What products does Microsoft have?" or need exact product names → list_products
+- EDB number or GHSA ID → lookup_alt_id to resolve to CVE
+- Tech stack risk assessment → audit_stack
+- Nuclei templates or Shodan/FOFA/Google dorks → get_nuclei_templates
+- Pentest report finding → generate_finding
+- Read exploit source code → get_exploit_code
+
+IMPORTANT — search_vulnerabilities vs search_exploits:
+- search_vulnerabilities supports free-text query= ("openssh", "log4j", "apache httpd"). START HERE for product research.
+- search_exploits has NO query param. It only has structured filters (source, language, cve, vendor, product, attack_type, etc.).
+- To find exploits for a product: search_vulnerabilities first → then get_vulnerability on interesting CVEs (exploits are included).
 
 KEY CONCEPTS:
 - EPSS: Probability (0-100%) that a CVE will be exploited in the next 30 days. >90% is very high risk.
@@ -63,10 +68,11 @@ KEY CONCEPTS:
 - Exploit ranking: Metasploit modules > verified ExploitDB > GitHub by stars. Trojans flagged at bottom.
 - AI Analysis: 61K+ exploits analyzed. Results include attack_type (RCE, SQLi, XSS, DoS, LPE, auth_bypass, info_leak), complexity (trivial/simple/moderate/complex), reliability (reliable/unreliable/untested), target_software, MITRE ATT&CK techniques, and deception_indicators for trojans.
 MULTI-TOOL WORKFLOWS:
-- "Tell me about CVE-XXXX": call get_vulnerability for full brief including exploits with MITRE techniques
-- "What should I worry about?": call audit_stack with their technologies, then get_vulnerability on top findings
-- "Is there a Metasploit module for X?": call get_vulnerability, check METASPLOIT MODULES section
-- "Write a finding for my report": call generate_finding with CVE, target, and notes
+- "Tell me about CVE-XXXX": get_vulnerability → full brief including exploits with MITRE techniques
+- "What vulns affect Apache?": search_vulnerabilities(query="apache httpd", has_exploits=true) → get_vulnerability on top hits
+- "What should I worry about?": audit_stack with technologies → get_vulnerability on top findings
+- "Is there a Metasploit module for X?": get_vulnerability → check METASPLOIT MODULES section
+- "Write a finding for my report": generate_finding with CVE, target, and notes
 """
 
 server = Server("eip-mcp", version=__version__, instructions=_INSTRUCTIONS)
@@ -259,18 +265,20 @@ TOOLS = [
     types.Tool(
         name="search_exploits",
         description=(
-            "Search and browse exploits across the entire platform. Filter by source "
-            "(github, metasploit, exploitdb, nomisec), language (python, ruby, etc.), "
-            "LLM classification (working_poc, trojan, suspicious, scanner, stub, writeup), "
-            "author name, minimum GitHub stars, code availability, CVE ID, vendor, or product. "
-            "Also filter by AI analysis fields: attack_type (RCE, SQLi, XSS, DoS, LPE, "
-            "auth_bypass, info_leak), complexity (trivial, simple, moderate, complex), "
-            "reliability (reliable, unreliable, untested), and requires_auth. "
-            "Examples: llm_classification='trojan' for backdoored exploits; "
-            "source='metasploit' for all Metasploit modules; "
+            "Browse and filter exploits using STRUCTURED FILTERS ONLY (no free-text query). "
+            "Use this to filter by source (github, metasploit, exploitdb, nomisec), language "
+            "(python, ruby, etc.), LLM classification (working_poc, trojan, suspicious, scanner, "
+            "stub, writeup), author, min stars, code availability, CVE ID, vendor, or product. "
+            "Also filter by AI analysis: attack_type (RCE, SQLi, XSS, DoS, LPE, auth_bypass, "
+            "info_leak), complexity (trivial/simple/moderate/complex), reliability "
+            "(reliable/unreliable/untested), requires_auth. "
+            "NOTE: To search by product name (e.g. 'OpenSSH', 'Apache'), use "
+            "search_vulnerabilities instead — it has free-text query and get_vulnerability "
+            "already includes exploits in the response. "
+            "Examples: source='metasploit' for all Metasploit modules; "
             "attack_type='RCE' with reliability='reliable' for weaponizable RCE exploits; "
-            "vendor='mitel' for all Mitel exploits; "
-            "cve='CVE-2024-3400' for all exploits targeting a specific CVE."
+            "cve='CVE-2024-3400' for all exploits targeting a specific CVE; "
+            "vendor='mitel' for all Mitel exploits."
         ),
         inputSchema={
             "type": "object",
