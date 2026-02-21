@@ -42,9 +42,9 @@ With this MCP server, your AI assistant can:
 
 | Tool | Description |
 |---|---|
-| `search_vulnerabilities` | Search CVEs with filters: severity, vendor, product, ecosystem, CWE, CVSS/EPSS thresholds, KEV, Nuclei, year, date range. Supports pagination. |
-| `get_vulnerability` | Full intelligence brief for a CVE or EIP-ID with ranked exploits (AI analysis, MITRE techniques, source URLs), products, Nuclei templates (with description/impact/remediation), references |
-| `search_exploits` | Search exploits by source, language, LLM classification, author, stars, CVE, vendor, product. Filter by AI analysis: attack_type, complexity, reliability, requires_auth. Paginated. |
+| `search_vulnerabilities` | Search CVEs with full-text `query` and filters: severity, vendor, product, ecosystem, CWE, CVSS/EPSS thresholds, KEV, Nuclei, year, date range. **Start here for product research.** |
+| `get_vulnerability` | Full intelligence brief for a CVE or EIP-ID. **Includes ranked exploits** (AI analysis, MITRE techniques, source URLs), products, Nuclei templates (with description/impact/remediation), references. |
+| `search_exploits` | Browse exploits with **structured filters only** (no free-text query): source, language, LLM classification, author, stars, CVE, vendor, product, attack_type, complexity, reliability, requires_auth. |
 | `get_exploit_code` | Retrieve exploit source code by platform ID (auto-selects main file) |
 | `get_nuclei_templates` | Nuclei scanner templates with description, impact, remediation, and Shodan/FOFA/Google dork queries |
 | `list_authors` | Top exploit researchers ranked by exploit count |
