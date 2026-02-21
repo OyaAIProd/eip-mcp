@@ -44,12 +44,12 @@ RUN test -n "$VERSION" || { echo "ERROR: --build-arg VERSION is required"; exit 
 RUN test -n "$DISTRO_TAG" || { echo "ERROR: --build-arg DISTRO_TAG is required"; exit 1; }
 RUN test -n "$SUITE" || { echo "ERROR: --build-arg SUITE is required"; exit 1; }
 
-RUN mkdir /out && fpm \
+RUN DEB_ARCH=$(dpkg --print-architecture) && mkdir /out && fpm \
     -s dir \
     -t deb \
     -n eip-mcp \
     -v "${VERSION}~${SUITE}" \
-    -a all \
+    -a "${DEB_ARCH}" \
     --description "MCP server for the Exploit Intelligence Platform — vulnerability and exploit intelligence for AI assistants" \
     --url "https://codeberg.org/exploit-intel/eip-mcp" \
     --license "MIT" \
@@ -60,7 +60,7 @@ RUN mkdir /out && fpm \
     --deb-no-default-config-files \
     --before-install /scripts/preinst.sh \
     --after-remove /scripts/postrm.sh \
-    -p "/out/eip-mcp_${VERSION}_${DISTRO_TAG}_all.deb" \
+    -p "/out/eip-mcp_${VERSION}_${DISTRO_TAG}_${DEB_ARCH}.deb" \
     -C / \
     opt/eip-mcp \
     usr/local/bin/eip-mcp
