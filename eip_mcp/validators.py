@@ -119,13 +119,15 @@ def validate_epss(raw) -> float:
 
 
 def validate_year(raw) -> int:
-    """Validate CVE year (1999-2030)."""
+    """Validate CVE year (1999 through current year + 1)."""
     try:
         val = int(raw)
     except (TypeError, ValueError):
         raise ValidationError(f"year must be an integer, got: '{raw}'")
-    if val < 1999 or val > 2030:
-        raise ValidationError(f"year must be 1999-2030, got: {val}")
+    import datetime
+    max_year = datetime.date.today().year + 1
+    if val < 1999 or val > max_year:
+        raise ValidationError(f"year must be 1999-{max_year}, got: {val}")
     return val
 
 

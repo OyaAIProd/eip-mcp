@@ -1,14 +1,18 @@
 """MCP server for the Exploit Intelligence Platform.
 
 Exposes vulnerability and exploit intelligence to AI assistants via
-the Model Context Protocol (stdio transport).
+the Model Context Protocol.  Supports both stdio and Streamable HTTP
+transports (MCP spec 2025-03-26).
 
 Usage:
-    python -m eip_mcp.server
+    eip-mcp                                        # stdio (default)
+    eip-mcp --transport streamable-http            # HTTP on 127.0.0.1:8080
+    eip-mcp --transport streamable-http --port 9000
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import logging
 import os
@@ -671,7 +675,9 @@ def _tool_search_exploits(args: dict) -> str:
         params["author"] = validators.validate_query(args["author"])
     if args.get("min_stars") is not None:
         params["min_stars"] = validators.validate_min_stars(args["min_stars"])
-    if args.get("has_code") is not None:
+    if "has_code" in args and args["has_code"] is not None:
+        if not isinstance(args["has_code"], bool):
+            raise ValidationError("has_code must be true or false")
         params["has_code"] = args["has_code"]
     if args.get("cve"):
         params["cve"] = validators.validate_cve_id(args["cve"])
@@ -700,9 +706,12 @@ def _tool_list_authors(args: dict) -> str:
     if "page" in args and args["page"] is not None:
         params["page"] = validators.validate_page(args["page"])
     if args.get("per_page") is not None:
-        val = int(args["per_page"])
+        try:
+            val = int(args["per_page"])
+        except (TypeError, ValueError):
+            raise ValidationError(f"per_page must be an integer, got: '{args['per_page']}'")
         if val < 1 or val > 50:
-            raise ValidationError("per_page must be 1-50, got: " + str(val))
+            raise ValidationError(f"per_page must be 1-50, got: {val}")
         params["per_page"] = val
     else:
         params["per_page"] = 25
@@ -820,10 +829,10 @@ def _pick_main_file(files: list[dict]) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# Entry point
+# Entry point — stdio transport
 # ---------------------------------------------------------------------------
 
-async def _run():
+async def _run_stdio() -> None:
     async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
         await server.run(
             read_stream,
@@ -839,9 +848,195 @@ async def _run():
         )
 
 
+# ---------------------------------------------------------------------------
+# Entry point — Streamable HTTP transport (MCP spec 2025-03-26)
+# ---------------------------------------------------------------------------
+
+def _run_http_server(
+    *,
+    host: str,
+    port: int,
+    stateless: bool,
+) -> None:
+    """Start the MCP server with Streamable HTTP transport.
+
+    All HTTP-specific imports are deferred so that ``pip install eip-mcp``
+    (without the ``[http]`` extra) keeps working for stdio-only users.
+    """
+    try:
+        import contextlib
+        from collections.abc import AsyncIterator
+
+        import uvicorn
+        from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+        from mcp.server.transport_security import TransportSecuritySettings
+        from starlette.applications import Starlette
+        from starlette.middleware.cors import CORSMiddleware
+        from starlette.routing import Mount
+        from starlette.types import Receive, Scope, Send
+    except ImportError as exc:
+        logger.error(
+            "Streamable HTTP transport requires additional packages.  "
+            "Install them with:  pip install 'eip-mcp[http]'"
+        )
+        raise SystemExit(1) from exc
+
+    # ------------------------------------------------------------------
+    # DNS-rebinding protection  (MCP spec §Streamable HTTP / Security)
+    #
+    # The Host header MUST match one of the expected values.  The Origin
+    # header (sent by browsers) MUST be in the allow-list when present;
+    # native MCP clients omit it, which is accepted by default.
+    # ------------------------------------------------------------------
+    allowed_hosts: set[str] = set()
+    allowed_hosts.add(f"{host}:{port}")
+    if host in ("127.0.0.1", "localhost", "::1", "0.0.0.0", "::"):
+        for alias in ("127.0.0.1", "localhost"):
+            allowed_hosts.add(f"{alias}:{port}")
+
+    extra_hosts = os.environ.get("EIP_MCP_ALLOWED_HOSTS", "")
+    for h in extra_hosts.split(","):
+        h = h.strip()
+        if h:
+            allowed_hosts.add(h)
+
+    allowed_origins: list[str] = []
+    extra_origins = os.environ.get("EIP_MCP_ALLOWED_ORIGINS", "")
+    for o in extra_origins.split(","):
+        o = o.strip()
+        if o:
+            allowed_origins.append(o)
+
+    security_settings = TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=sorted(allowed_hosts),
+        allowed_origins=allowed_origins,
+    )
+
+    # ------------------------------------------------------------------
+    # Session manager
+    # ------------------------------------------------------------------
+    sm_kwargs: dict[str, Any] = dict(
+        app=server,
+        json_response=False,
+        stateless=stateless,
+        security_settings=security_settings,
+    )
+    # session_idle_timeout was added in a later SDK release; use it when
+    # available so stateful sessions auto-expire after 30 minutes of idle.
+    import inspect
+    _sm_params = inspect.signature(StreamableHTTPSessionManager.__init__).parameters
+    if "session_idle_timeout" in _sm_params and not stateless:
+        sm_kwargs["session_idle_timeout"] = 1800.0
+
+    session_manager = StreamableHTTPSessionManager(**sm_kwargs)
+
+    async def handle_mcp(scope: Scope, receive: Receive, send: Send) -> None:
+        await session_manager.handle_request(scope, receive, send)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: Starlette) -> AsyncIterator[None]:
+        async with session_manager.run():
+            logger.warning(
+                "eip-mcp v%s  transport=streamable-http  "
+                "endpoint=http://%s:%d/mcp  mode=%s",
+                __version__,
+                host,
+                port,
+                "stateless" if stateless else "stateful",
+            )
+            yield
+
+    starlette_app = Starlette(
+        debug=False,
+        routes=[Mount("/mcp", app=handle_mcp)],
+        lifespan=lifespan,
+    )
+
+    # CORS — only the explicitly allowed origins may make cross-origin
+    # requests.  Native MCP clients (non-browser) are unaffected.
+    cors_app = CORSMiddleware(
+        starlette_app,
+        allow_origins=allowed_origins,
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=[
+            "Content-Type",
+            "Accept",
+            "Mcp-Session-Id",
+            "Last-Event-Id",
+            "Mcp-Protocol-Version",
+        ],
+        expose_headers=["Mcp-Session-Id"],
+    )
+
+    uvicorn.run(
+        cors_app,  # type: ignore[arg-type]
+        host=host,
+        port=port,
+        log_level="warning",
+    )
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def _parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(
+        prog="eip-mcp",
+        description="MCP server for the Exploit Intelligence Platform",
+    )
+    p.add_argument(
+        "--transport",
+        choices=["stdio", "streamable-http"],
+        default=os.environ.get("EIP_MCP_TRANSPORT", "stdio"),
+        help=(
+            "Transport protocol (default: stdio).  "
+            "Env: EIP_MCP_TRANSPORT"
+        ),
+    )
+    p.add_argument(
+        "--host",
+        default=os.environ.get("EIP_MCP_HOST", "127.0.0.1"),
+        help=(
+            "Bind address for HTTP transport (default: 127.0.0.1).  "
+            "Env: EIP_MCP_HOST"
+        ),
+    )
+    p.add_argument(
+        "--port",
+        type=int,
+        default=_int_env("EIP_MCP_PORT", 8080),
+        help=(
+            "Bind port for HTTP transport (default: 8080).  "
+            "Env: EIP_MCP_PORT"
+        ),
+    )
+    p.add_argument(
+        "--stateless",
+        action="store_true",
+        default=os.environ.get("EIP_MCP_STATELESS", "").lower()
+        in ("1", "true", "yes"),
+        help=(
+            "Disable session tracking (enables horizontal scaling).  "
+            "Env: EIP_MCP_STATELESS"
+        ),
+    )
+    return p.parse_args()
+
+
 def main():
     """Entry point for the MCP server."""
-    asyncio.run(_run())
+    args = _parse_args()
+
+    if args.transport == "streamable-http":
+        _run_http_server(
+            host=args.host,
+            port=args.port,
+            stateless=args.stateless,
+        )
+    else:
+        asyncio.run(_run_stdio())
 
 
 if __name__ == "__main__":
