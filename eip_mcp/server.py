@@ -107,7 +107,7 @@ class RateLimiter:
     def enabled(self) -> bool:
         return self.max_calls > 0 and self.period_s > 0
 
-    def check_or_raise(self) -> None:
+    def check_or_raise(self, cost: int = 1) -> None:
         if not self.enabled():
             return
         now = time.monotonic()
@@ -115,10 +115,11 @@ class RateLimiter:
             cutoff = now - self.period_s
             while self._times and self._times[0] < cutoff:
                 self._times.popleft()
-            if len(self._times) >= self.max_calls:
+            if len(self._times) + cost > self.max_calls:
                 retry_after = (self._times[0] + self.period_s) - now
                 raise LocalRateLimitError(retry_after)
-            self._times.append(now)
+            for _ in range(cost):
+                self._times.append(now)
 
 
 def _int_env(name: str, default: int) -> int:
@@ -461,8 +462,12 @@ async def handle_call_tool(name: str, arguments: dict[str, Any] | None):
     """
     args = arguments or {}
 
+    # Composite tools make multiple backend API calls per invocation.
+    # Charge them proportionally so one client can't amplify load.
+    _TOOL_COST = {"audit_stack": 10}  # up to 5 techs × 2 API calls
+
     try:
-        _RATE_LIMITER.check_or_raise()
+        _RATE_LIMITER.check_or_raise(cost=_TOOL_COST.get(name, 1))
 
         global _CONCURRENCY_SEM
         if _MAX_CONCURRENCY and _CONCURRENCY_SEM is None:
@@ -880,6 +885,7 @@ def _run_http_server(
         from mcp.server.transport_security import TransportSecuritySettings
         from starlette.applications import Starlette
         from starlette.middleware.cors import CORSMiddleware
+        from starlette.responses import JSONResponse, Response
         from starlette.routing import Mount
         from starlette.types import Receive, Scope, Send
     except ImportError as exc:
@@ -955,6 +961,79 @@ def _run_http_server(
             )
             yield
 
+    # ------------------------------------------------------------------
+    # Request body size limit (1 MB)
+    # ------------------------------------------------------------------
+    _MAX_BODY_BYTES = 1_048_576
+
+    _BODY_TOO_LARGE = JSONResponse(
+        {"jsonrpc": "2.0", "id": "server-error",
+         "error": {"code": -32600, "message": "Request too large"}},
+        status_code=413,
+    )
+
+    class _BodySizeLimitMiddleware:
+        """Reject HTTP requests whose Content-Length exceeds the limit."""
+
+        def __init__(self, app: Any) -> None:
+            self.app = app
+
+        async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+            if scope["type"] == "http":
+                for key, value in scope.get("headers", []):
+                    if key == b"content-length":
+                        try:
+                            if int(value) > _MAX_BODY_BYTES:
+                                await _BODY_TOO_LARGE(scope, receive, send)
+                                return
+                        except (ValueError, TypeError):
+                            pass
+                        break
+            await self.app(scope, receive, send)
+
+    # ------------------------------------------------------------------
+    # Suppress Pydantic/MCP-SDK validation internals in error responses
+    # ------------------------------------------------------------------
+    _GENERIC_PARSE_ERROR = JSONResponse(
+        {"jsonrpc": "2.0", "id": "server-error",
+         "error": {"code": -32700, "message": "Invalid request"}},
+        status_code=400,
+    )
+
+    class _ErrorSanitiserMiddleware:
+        """Replace verbose 400/422 error bodies with a generic JSON-RPC error.
+
+        The MCP SDK returns detailed Pydantic validation errors for
+        malformed JSON-RPC messages.  These leak internal class names and
+        framework versions — replace them with a generic message.
+        """
+
+        def __init__(self, app: Any) -> None:
+            self.app = app
+
+        async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+            if scope["type"] != "http":
+                await self.app(scope, receive, send)
+                return
+
+            response_started = False
+            status_code = 200
+
+            async def send_wrapper(message: Any) -> None:
+                nonlocal response_started, status_code
+                if message["type"] == "http.response.start":
+                    status_code = message.get("status", 200)
+                    if status_code in (400, 422):
+                        # Suppress — we'll send our own response instead.
+                        response_started = True
+                        return
+                if message["type"] == "http.response.body" and response_started:
+                    await _GENERIC_PARSE_ERROR(scope, receive, send)
+                    return
+                await send(message)
+
+            await self.app(scope, receive, send_wrapper)
+
     starlette_app = Starlette(
         debug=False,
         routes=[Mount("/mcp", app=handle_mcp)],
@@ -977,8 +1056,11 @@ def _run_http_server(
         expose_headers=["Mcp-Session-Id"],
     )
 
+    # Wrap: body-size check → error sanitiser → CORS → Starlette
+    secured_app = _BodySizeLimitMiddleware(_ErrorSanitiserMiddleware(cors_app))
+
     uvicorn.run(
-        cors_app,  # type: ignore[arg-type]
+        secured_app,  # type: ignore[arg-type]
         host=host,
         port=port,
         log_level="warning",
