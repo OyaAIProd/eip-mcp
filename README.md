@@ -1,4 +1,5 @@
 # Exploit Intel Platform MCP Server
+<!-- mcp-name: com.exploit-intel/eip-mcp -->
 
 Package/command: `eip-mcp`
 

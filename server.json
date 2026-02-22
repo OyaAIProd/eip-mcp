@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.exploit-intel/eip-mcp",
+  "description": "MCP server for the Exploit Intelligence Platform — vulnerability and exploit intelligence for AI assistants",
+  "repository": {
+    "url": "https://codeberg.org/exploit-intel/eip-mcp",
+    "source": "codeberg"
+  },
+  "version": "0.3.4",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "eip-mcp",
+      "version": "0.3.4",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "EIP_API_KEY",
+          "description": "Optional API key for higher rate limits",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

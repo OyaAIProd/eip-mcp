@@ -9,7 +9,7 @@ description = "MCP server for the Exploit Intelligence Platform — vulnerabilit
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-authors = [{name = "Exploit Intelligence Platform"}]
+authors = [{name = "Exploit Intelligence Platform", email = "dev@exploit-intel.com"}]
 keywords = ["mcp", "security", "exploits", "vulnerability", "cve", "ai", "model-context-protocol"]
 classifiers = [
     "Development Status :: 4 - Beta",
