@@ -44,6 +44,19 @@ def main() -> None:
         f'__version__ = "{version}"',
     )
 
+    # server.json has two version fields (top-level and inside packages)
+    server_json = root / "server.json"
+    if server_json.exists():
+        import json
+
+        data = json.loads(server_json.read_text(encoding="utf-8"))
+        data["version"] = version
+        for pkg in data.get("packages", []):
+            pkg["version"] = version
+        server_json.write_text(
+            json.dumps(data, indent=2) + "\n", encoding="utf-8"
+        )
+
     print(f"Bumped version to {version}")
 
 
