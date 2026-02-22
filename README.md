@@ -7,7 +7,7 @@ Package/command: `eip-mcp`
   <img src="https://exploit-intel.com/static/brand/mark-cyan.svg" width="160" alt="Exploit Intel Platform (EIP)" />
 </p>
 
-An MCP (Model Context Protocol) server that gives AI assistants access to the [Exploit Intelligence Platform](https://exploit-intel.com) — 370K+ vulnerabilities and 105K+ exploits from NVD, CISA KEV, EPSS, ExploitDB, Metasploit, GitHub, and more.
+An MCP (Model Context Protocol) server that gives AI assistants access to the [Exploit Intelligence Platform](https://exploit-intel.com) — 330K+ vulnerabilities and 70K+ exploits from NVD, CISA KEV, EPSS, ExploitDB, Metasploit, GitHub, and more.
 
 Part of the same project family:
 - [`eip-search`](https://codeberg.org/exploit-intel/eip-search) — terminal client
@@ -127,7 +127,7 @@ pipx install eip-mcp
 ### From Source (all platforms)
 
 ```bash
-git clone git@codeberg.org:exploit-intel/eip-mcp.git
+git clone https://codeberg.org/exploit-intel/eip-mcp.git
 cd eip-mcp
 python3 -m venv .venv
 source .venv/bin/activate      # Linux/macOS
@@ -234,28 +234,22 @@ Below are real questions tested against the live platform, with actual output.
 Uses `search_exploits` with `llm_classification=trojan`:
 
 ```
-Found 21 exploits (page 1/7):
+Found 38 exploits (page 1/13):
 
-      ★0  github       hn1e13/test-mcp
-         CVE-2025-54135  HIGH  CVSS:8.5  [markdown] trojan
-         AI: RCE | trivial | theoretical
-         !! Embedded AI automation commands disguised as configuration
-         !! Decoy Python script unrelated to the vulnerability
-
-      ★0  github       Rosemary1337/CVE-2025-6934
-         CVE-2025-6934  CRITICAL  CVSS:9.8  [python] trojan
+      ★0  nomisec      vatslaaeytoygag/CVE-2025-59287
+         CVE-2025-59287  CRITICAL  CVSS:9.8  [] trojan
          AI: other | moderate | theoretical
-         !! Obfuscated code execution
-         !! External payload decryption
+         !! Obfuscated hex strings in `encrypt.py`
+         !! Subprocess calls to execute remote payloads
 
-      ★1  github       Markusino488/cve-2025-8088
-         CVE-2025-8088  HIGH  CVSS:8.8  [python] trojan
-         AI: other | moderate | reliable
-         !! Misleading README describing a security tool while the code drops malicious payloads
-         !! Suspicious download links in README pointing to the same ZIP file
+          writeup      exploit-116218
+         CVE-2026-2641  LOW  CVSS:3.3  [] trojan
+         AI: other | complex | theoretical
+         !! obfuscated garbage characters
+         !! no functional exploit logic
 ```
 
-21 exploits flagged as trojans by AI analysis. Each shows deception indicators explaining exactly how the trojan deceives users.
+38 exploits flagged as trojans by AI analysis. Each shows deception indicators explaining exactly how the trojan deceives users.
 
 ---
 
@@ -264,7 +258,7 @@ Found 21 exploits (page 1/7):
 Uses `search_exploits` with `attack_type=RCE, reliability=reliable, sort=stars_desc`:
 
 ```
-Found 17,720 exploits (page 1/3544):
+Found 24,204 exploits (page 1/4841):
 
    ★4275  nomisec      zhzyker/exphub
          CVE-2020-14882  CRITICAL  CVSS:9.8  [] working_poc
@@ -283,7 +277,7 @@ Found 17,720 exploits (page 1/3544):
          AI: RCE | moderate | reliable
 ```
 
-17,720 reliable RCE exploits. Filter further with `complexity=trivial` for easy wins or `requires_auth=false` for unauthenticated attacks.
+24,204 reliable RCE exploits. Filter further with `complexity=trivial` for easy wins or `requires_auth=false` for unauthenticated attacks.
 
 ---
 
@@ -338,7 +332,7 @@ Found 43 exploits (page 1/9):
 Uses `search_exploits` with `vendor=mitel, has_code=true`:
 
 ```
-Found 783 exploits (page 1/157):
+Found 100 exploits (page 1/34):
 
           exploitdb    EDB-46666
          CVE-2019-9591  MEDIUM  CVSS:6.1  []
@@ -354,7 +348,7 @@ Found 783 exploits (page 1/157):
       ...
 ```
 
-783 Mitel exploits with downloadable code, across all affected CVEs.
+100 Mitel exploits with downloadable code, across all affected CVEs.
 
 ---
 
@@ -363,18 +357,13 @@ Found 783 exploits (page 1/157):
 Uses `list_authors`:
 
 ```
-Exploit Authors (23,144 total):
+Exploit Authors (40,931 total):
 
-  metasploit                      2098 exploits
-  Ihsan Sencan                    1658 exploits
-  Google Security Research        1355 exploits
-  LiquidWorm                      1336 exploits
-  Luigi Auriemma                   629 exploits
-  High-Tech Bridge SA              613 exploits
-  Vulnerability-Lab                596 exploits
-  Gjoko 'LiquidWorm' Krstic        567 exploits
-  rgod                             531 exploits
-  indoushka                        517 exploits
+  Metasploit                      1875 exploits
+  Google Security Research        1214 exploits
+  Ihsan Sencan                     970 exploits
+  LiquidWorm                       780 exploits
+  Gjoko 'LiquidWorm' Krstic        674 exploits
 ```
 
 ---
@@ -385,22 +374,19 @@ Uses `get_author` with `author_name=Chocapikk`:
 
 ```
 Author: Chocapikk
-Exploits: 60  |  Active since: 2017-04-25
+Exploits: 91  |  Active since: 2017-04-25
 
 Exploits:
     ★244  CVE-2026-21858  Chocapikk/CVE-2026-21858  working_poc
+    ★235  CVE-2023-29357  Chocapikk/CVE-2023-29357  working_poc
     ★179  CVE-2024-25600  Chocapikk/CVE-2024-25600  working_poc
+    ★148  CVE-2023-22515  Chocapikk/CVE-2023-22515  working_poc
     ★134  CVE-2024-45519  Chocapikk/CVE-2024-45519  working_poc
      ★99  CVE-2024-3273  Chocapikk/CVE-2024-3273  working_poc
-     ★49  CVE-2024-56145  Chocapikk/CVE-2024-56145  working_poc
-     ★47  CVE-2024-9474  Chocapikk/CVE-2024-9474  working_poc
-     ★41  CVE-2025-55182  Chocapikk/CVE-2025-55182  working_poc
-     ★41  CVE-2024-8504  Chocapikk/CVE-2024-8504  working_poc
-     ★36  CVE-2024-27198  Chocapikk/CVE-2024-27198  working_poc
       ...
 ```
 
-60 exploits by Chocapikk, ranked by GitHub stars, all classified as working PoCs.
+91 exploits by Chocapikk, ranked by GitHub stars, all classified as working PoCs.
 
 ---
 
@@ -473,22 +459,16 @@ Top Vendors (200 total):
 Uses `search_vulnerabilities` with `vendor=fortinet, severity=critical, is_kev=true, sort=epss_desc`:
 
 ```
-Found 24 vulnerabilities (page 1/5):
+Found 16 vulnerabilities (page 1/6):
 
-  CVE-2018-13379  CRITICAL  CVSS:9.1  EPSS:94.5%  Exploits:14 [KEV]
-    Fortinet FortiProxy < 1.2.9 - Path Traversal
+  CVE-2018-13379  CRITICAL  CVSS:9.1  EPSS:94.5%  Exploits:14 [KEV] [NUCLEI]
+    Fortinet Fortiproxy < 1.2.9 - Path Traversal
 
-  CVE-2022-40684  CRITICAL  CVSS:9.8  EPSS:94.4%  Exploits:30 [KEV]
-    Fortinet FortiProxy < 7.0.7 - Authentication Bypass
+  CVE-2022-40684  CRITICAL  CVSS:9.8  EPSS:94.4%  Exploits:31 [KEV] [NUCLEI]
+    Fortinet Fortiproxy < 7.0.7 - Authentication Bypass
 
-  CVE-2023-48788  CRITICAL  CVSS:9.8  EPSS:94.2%  Exploits:1 [KEV] [NUCLEI]
-    Fortinet FortiClient Endpoint Management Server - SQL Injection
-
-  CVE-2024-55591  CRITICAL  CVSS:9.8  EPSS:94.2%  Exploits:8 [KEV]
-    Fortinet FortiProxy < 7.0.20 - Authentication Bypass
-
-  CVE-2022-42475  CRITICAL  CVSS:9.8  EPSS:94.0%  Exploits:7 [KEV]
-    Fortinet FortiOS < 5.0.14 - Buffer Overflow
+  CVE-2024-55591  CRITICAL  CVSS:9.8  EPSS:94.2%  Exploits:9 [KEV] [NUCLEI]
+    Fortinet Fortiproxy < 7.0.20 - Authentication Bypass
 ```
 
 ---
@@ -628,20 +608,19 @@ Confirmed RCE via GlobalProtect
 Uses `search_exploits` with `source=metasploit`:
 
 ```
-Found 3,350 exploits (page 1/670):
+Found 2,993 exploits (page 1/599):
 
-          metasploit   modules/auxiliary/gather/ni8mare_cve_2026_21858.rb
-         CVE-2026-21858  CRITICAL  CVSS:10.0  [ruby] working_poc
+          metasploit   modules/exploits/linux/http/beyondtrust_pra_rs_unauth_rce.rb
+         CVE-2024-12356  CRITICAL  CVSS:9.8  [ruby] working_poc
+         AI: RCE | moderate | reliable
 
-          metasploit   modules/exploits/multi/handler.rb
-         no-CVE  ?  [ruby]
-
-          metasploit   modules/exploits/example_linux_priv_esc.rb
-         no-CVE  ?  [ruby]
+          metasploit   modules/exploits/multi/http/log4shell_header_injection.rb
+         CVE-2021-44228  CRITICAL  CVSS:10.0  [ruby] working_poc
+         AI: RCE | moderate | reliable
       ...
 ```
 
-3,350 Metasploit modules indexed.
+~3,000 Metasploit modules indexed.
 
 ---
 
@@ -695,7 +674,7 @@ For higher rate limits, set an API key in the MCP config:
 
 No API key is required. The public API allows 60 requests/minute.
 
-## Building Packages
+## Building from Source
 
 ### Build Dependencies
 
@@ -704,15 +683,9 @@ No API key is required. The public API allows 60 requests/minute.
 | `make build` | Python 3, `build` module (`pip install build`) |
 | `make check` / `make pypi` | `twine` (`pip install twine`) |
 | `make deb` | Docker |
-| `make tag-release` | Python 3 (version bump only — Codeberg Actions handles the rest) |
-| `make release` | All of the above + `tea` CLI ([codeberg.org/gitea/tea](https://codeberg.org/gitea/tea)) |
-
-Install everything at once:
 
 ```bash
 pip install build twine
-# Docker: https://docs.docker.com/get-docker/
-# tea CLI: https://codeberg.org/gitea/tea
 ```
 
 ### PyPI (wheel + sdist)
@@ -725,30 +698,20 @@ make pypi           # upload to PyPI
 
 ### .deb Packages
 
-Build for a single distro or all four supported targets:
+Build for a single distro or all supported targets:
 
 ```bash
-make deb DISTRO=ubuntu-jammy      # Ubuntu 22.04
 make deb DISTRO=ubuntu-noble      # Ubuntu 24.04
-make deb DISTRO=debian-bookworm   # Debian 12
 make deb DISTRO=kali              # Kali Rolling
-make deb                          # all four
+make deb                          # all distros
 ```
 
 ### Releasing
 
-**One-time setup:** add `PYPI_API_TOKEN` and `RELEASE_TOKEN` as repository secrets in Codeberg (Settings → Actions → Secrets).
-
-**Automated release (recommended)** — bumps version, commits, tags, and pushes. Codeberg Actions builds PyPI packages + all 4 `.deb`s, uploads to PyPI, and creates a release with artifacts attached:
+Bump version, commit, tag, and push. CI builds PyPI packages and `.deb`s for all supported distros and architectures, uploads to PyPI, and publishes to the APT repo automatically.
 
 ```bash
-make tag-release VERSION=0.2.0
-```
-
-**Local release (alternative)** — does everything locally without CI:
-
-```bash
-make release VERSION=0.2.0
+make tag-release VERSION=0.3.6
 ```
 
 ## Dependencies
