@@ -38,7 +38,7 @@ endif
 	$(MAKE) pypi
 	@# 6. Git commit, tag, push
 	@echo "--- Git commit and tag"
-	git add pyproject.toml eip_mcp/__init__.py
+	git add pyproject.toml eip_mcp/__init__.py server.json
 	git commit -m "Bump version to $(VERSION)"
 	git tag v$(VERSION)
 	git push
@@ -87,9 +87,9 @@ endif
 # ── Tag a release (CI builds + uploads) ──────────────────────────────────────
 #   make tag-release VERSION=0.2.0
 #
-# Bumps version, commits, tags, and pushes. Codeberg Actions handles
-# building PyPI packages, .debs, uploading to PyPI, and creating
-# the Codeberg release.
+# Bumps version, commits, tags, and pushes. Codeberg webhook triggers
+# Jenkins which builds PyPI packages, .debs, uploads to PyPI, creates
+# the Codeberg release, and updates the APT repo.
 
 tag-release:
 ifndef VERSION
@@ -98,16 +98,16 @@ endif
 	@echo "$(VERSION)" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$$' || \
 		(echo "ERROR: VERSION must be semver (e.g. 0.2.0), got: $(VERSION)" && exit 1)
 	@echo ""
-	@echo "==> Tagging eip-mcp $(VERSION) (CI will build and release)"
+	@echo "==> Tagging eip-mcp $(VERSION) (Jenkins will build and release)"
 	@echo ""
 	python3 scripts/bump_version.py $(VERSION)
-	git add pyproject.toml eip_mcp/__init__.py
+	git add pyproject.toml eip_mcp/__init__.py server.json
 	git commit -m "Bump version to $(VERSION)"
 	git tag v$(VERSION)
 	git push
 	git push --tags
 	@echo ""
-	@echo "==> Tag v$(VERSION) pushed — Codeberg Actions will build and release."
+	@echo "==> Tag v$(VERSION) pushed — Jenkins will build and release."
 	@echo ""
 
 # ── Build sdist + wheel ───────────────────────────────────────────────────────
