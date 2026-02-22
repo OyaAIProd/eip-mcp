@@ -258,7 +258,7 @@ TOOLS = [
         name="check_health",
         description=(
             "Check the EIP API health and data freshness. Returns database status "
-            "and timestamps for each of the 11 ingestion sources (NVD, KEV, EPSS, "
+            "and timestamps for each of the 10 ingestion sources (NVD, KEV, EPSS, "
             "ExploitDB, GitHub, Metasploit, etc.)."
         ),
         inputSchema={"type": "object", "properties": {}},
@@ -709,6 +709,9 @@ def _tool_search_exploits(args: dict) -> str:
         params["per_page"] = validators.validate_per_page(args["per_page"])
     else:
         params["per_page"] = 10
+
+    if not params or all(k in ("per_page", "page", "sort") for k in params):
+        raise ValidationError("Provide at least one filter (source, language, cve, vendor, attack_type, etc.).")
 
     data = api_client.search_exploits(params)
     return formatters.format_exploit_search(data)

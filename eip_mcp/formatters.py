@@ -12,6 +12,75 @@ from typing import Any
 from eip_mcp.validators import MAX_CODE_SIZE
 
 
+def _parse_cpe_version(cpe: str | None) -> str | None:
+    """Extract the version from a CPE 2.3 string (parts[5] + optional parts[6])."""
+    if not cpe:
+        return None
+    parts = cpe.split(":")
+    if len(parts) < 6:
+        return None
+    ver = parts[5]
+    if ver in ("*", "-", ""):
+        return None
+    update = parts[6] if len(parts) > 6 and parts[6] not in ("*", "-", "") else None
+    return f"{ver}:{update}" if update else ver
+
+
+def _summarize_products(products: list[dict]) -> list[str]:
+    """Group affected products by vendor/product, dedup exact CPE matches.
+
+    Returns formatted lines ready for display.  Handles three cases:
+    1. Range entries (version_start/end populated) — shown as-is.
+    2. Exact CPE matches (version in CPE string) — grouped with count + min/max.
+    3. Any-version entries (no version info at all) — shown once.
+    """
+    from collections import OrderedDict
+
+    groups: OrderedDict[tuple[str, str], dict] = OrderedDict()
+
+    for p in products:
+        vendor = p.get("vendor") or "?"
+        product = p.get("product") or "?"
+        key = (vendor, product)
+        if key not in groups:
+            groups[key] = {"ranges": [], "exact": [], "any": False, "eco": p.get("ecosystem")}
+
+        vs = p.get("version_start")
+        ve = p.get("version_end")
+
+        if vs or ve:
+            groups[key]["ranges"].append((vs or "*", ve or "*"))
+        else:
+            cpe_ver = _parse_cpe_version(p.get("cpe"))
+            if cpe_ver:
+                groups[key]["exact"].append(cpe_ver)
+            else:
+                groups[key]["any"] = True
+
+        if p.get("ecosystem") and not groups[key]["eco"]:
+            groups[key]["eco"] = p["ecosystem"]
+
+    lines: list[str] = []
+    for (vendor, product), info in groups.items():
+        eco = f" [{info['eco']}]" if info.get("eco") else ""
+        prefix = f"  - {vendor}/{product}"
+
+        for vs, ve in info["ranges"]:
+            lines.append(f"{prefix}  {vs} - {ve}{eco}")
+
+        if info["exact"]:
+            versions = sorted(set(info["exact"]))
+            if len(versions) == 1:
+                lines.append(f"{prefix}  {versions[0]}{eco}")
+            else:
+                lines.append(f"{prefix}  {len(versions)} versions ({versions[0]} \u2013 {versions[-1]}){eco}")
+
+        if info["any"] and not info["ranges"] and not info["exact"]:
+            lines.append(f"{prefix}  all versions{eco}")
+
+    return lines
+
+
 def _truncate(text: str, limit: int) -> str:
     """Truncate text at a sentence or word boundary, never mid-word."""
     if len(text) <= limit:
@@ -156,19 +225,15 @@ def format_vuln_detail(data: dict) -> str:
     lines.append(_truncate(desc, 500))
     lines.append("")
 
-    # Affected products
+    # Affected products (deduplicated, with CPE version extraction)
     products = data.get("affected_products") or []
     if products:
-        lines.append(f"AFFECTED PRODUCTS ({len(products)}):")
-        for p in products[:10]:
-            vendor = p.get("vendor") or "?"
-            product = p.get("product") or "?"
-            vs = p.get("version_start") or "*"
-            ve = p.get("version_end") or "*"
-            eco = f" [{p['ecosystem']}]" if p.get("ecosystem") else ""
-            lines.append(f"  - {vendor}/{product}  {vs} - {ve}{eco}")
-        if len(products) > 10:
-            lines.append(f"  ... and {len(products) - 10} more")
+        product_lines = _summarize_products(products)
+        lines.append(f"AFFECTED PRODUCTS ({len(product_lines)}):")
+        for pl in product_lines[:15]:
+            lines.append(pl)
+        if len(product_lines) > 15:
+            lines.append(f"  ... and {len(product_lines) - 15} more")
         lines.append("")
 
     # Exploits (ranked and grouped)
@@ -534,12 +599,11 @@ def format_finding(data: dict, target: str | None, notes: str | None) -> str:
     lines.append("## Affected Products")
     lines.append("")
     if products:
-        for p in products[:5]:
-            v = p.get("vendor") or "?"
-            pr = p.get("product") or "?"
-            lines.append(f"- {v}/{pr}")
-        if len(products) > 5:
-            lines.append(f"- ... and {len(products) - 5} more")
+        product_lines = _summarize_products(products)
+        for pl in product_lines[:8]:
+            lines.append(f"- {pl.lstrip(' -')}")
+        if len(product_lines) > 8:
+            lines.append(f"- ... and {len(product_lines) - 8} more")
     else:
         lines.append("N/A")
     lines.append("")
@@ -722,7 +786,8 @@ def format_cwe_list(data: dict) -> str:
 
     lines = [f"CWE Categories ({data.get('total', len(items))} with vulnerabilities):\n"]
     for c in items[:30]:
-        label = c.get("short_label") or c.get("name", "?")[:40]
+        name = c.get("short_label") or c.get("name", "?")
+        label = name if len(name) <= 50 else name[:47] + "..."
         lines.append(f"  {c['cwe_id']:>8}  {c['vuln_count']:>6} vulns  {label}")
 
     if len(items) > 30:
