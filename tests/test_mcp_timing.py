@@ -16,7 +16,7 @@ import argparse
 
 # ─── Config ───────────────────────────────────────────────────────────────
 
-DEFAULT_BASE_URL = "http://REDACTED:8080/mcp/"
+DEFAULT_BASE_URL = "http://127.0.0.1:8080/mcp/"
 HEADERS = {
     "Content-Type": "application/json",
     "Accept": "text/event-stream, application/json",

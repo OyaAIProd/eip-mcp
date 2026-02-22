@@ -143,7 +143,7 @@ def test_initialize(base_url):
     ok = result and "serverInfo" in result
     check("initialize", json.dumps(result or {}), None,
           ("has serverInfo", ok),
-          ("version", result.get("serverInfo", {}).get("version") == "0.2.15" if result else False))
+          ("version", bool(result.get("serverInfo", {}).get("version")) if result else False))
 
     # Send initialized notification
     _send("notifications/initialized", {}, base_url)

@@ -1,12 +1,36 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.exploit-intel/eip-mcp",
-  "description": "MCP server for the Exploit Intelligence Platform — vulnerability and exploit intelligence for AI assistants",
-  "repository": {
-    "url": "https://codeberg.org/exploit-intel/eip-mcp",
-    "source": "codeberg"
-  },
+  "title": "Exploit Intelligence Platform",
+  "description": "Vulnerability and exploit intelligence for AI assistants (370K+ CVEs, 105K+ exploits)",
+  "websiteUrl": "https://exploit-intel.com",
   "version": "0.3.4",
+  "icons": [
+    {
+      "src": "https://exploit-intel.com/static/brand/mark-cyan.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"],
+      "theme": "dark"
+    },
+    {
+      "src": "https://exploit-intel.com/static/brand/mark-light.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"],
+      "theme": "light"
+    },
+    {
+      "src": "https://exploit-intel.com/static/brand/favicon-cyan-128.png",
+      "mimeType": "image/png",
+      "sizes": ["128x128"],
+      "theme": "dark"
+    },
+    {
+      "src": "https://exploit-intel.com/static/brand/favicon-light-128.png",
+      "mimeType": "image/png",
+      "sizes": ["128x128"],
+      "theme": "light"
+    }
+  ],
   "packages": [
     {
       "registryType": "pypi",
@@ -23,6 +47,12 @@
           "isSecret": true
         }
       ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.exploit-intel.com/mcp"
     }
   ]
 }
