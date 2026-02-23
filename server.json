@@ -1,8 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.exploit-intel/eip-mcp",
-  "title": "Exploit Intelligence Platform \u2014 CVE & Vulnerability Scanner",
-  "description": "Vulnerability and exploit intelligence for AI assistants (370K+ CVEs, 105K+ exploits)",
+  "title": "Exploit Intelligence Platform \u2014 CVE, Vulnerability and Exploit Database",
+  "description": "Real-time CVE, exploit, and vulnerability intelligence for AI assistants (350K+ CVEs, 115K+ PoCs)",
   "websiteUrl": "https://exploit-intel.com",
   "version": "0.3.7",
   "icons": [
