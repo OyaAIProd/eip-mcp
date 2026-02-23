@@ -39,7 +39,7 @@ With this MCP server, your AI assistant can:
 - Retrieve exploit source code for analysis
 - See MITRE ATT&CK techniques and deception indicators for trojans
 
-## Tools (16)
+## Tools (17)
 
 | Tool | Description |
 |---|---|
@@ -47,6 +47,7 @@ With this MCP server, your AI assistant can:
 | `get_vulnerability` | Full intelligence brief for a CVE or EIP-ID. **Includes ranked exploits** (AI analysis, MITRE techniques, source URLs), products, Nuclei templates (with description/impact/remediation), references. |
 | `search_exploits` | Browse exploits with **structured filters only** (no free-text query): source, language, LLM classification, author, stars, CVE, vendor, product, attack_type, complexity, reliability, requires_auth. |
 | `get_exploit_code` | Retrieve exploit source code by platform ID (auto-selects main file) |
+| `get_exploit_analysis` | Full AI analysis for a single exploit: classification, attack type, complexity, reliability, MITRE ATT&CK, summary, and trojan/deception indicators |
 | `get_nuclei_templates` | Nuclei scanner templates with description, impact, remediation, and Shodan/FOFA/Google dork queries |
 | `list_authors` | Top exploit researchers ranked by exploit count |
 | `get_author` | Author profile with all their exploits and CVE context |
@@ -205,7 +206,7 @@ Add to `.cursor/mcp.json` in your workspace (or globally at `~/.cursor/mcp.json`
 
 ### Verify
 
-After restarting your AI client, you should see 16 tools available. Try asking:
+After restarting your AI client, you should see 17 tools available. Try asking:
 
 > "Show me all trojan exploits"
 
