@@ -154,11 +154,13 @@ def format_search_results(data: dict) -> str:
         epss_str = f"{epss*100:.1f}%" if epss is not None else "--"
         exploits = v.get("exploit_count", 0)
         kev = " [KEV]" if v.get("is_kev") else ""
+        exploited = " [EXPLOITED]" if v.get("is_vulncheck_kev") and not v.get("is_kev") else ""
+        ransomware = " [RANSOMWARE]" if v.get("ransomware_use") == "Known" else ""
         nuclei = " [NUCLEI]" if v.get("has_nuclei_template") else ""
         title = v.get("title") or "No title"
 
         lines.append(f"  {cve}  {sev}  CVSS:{cvss_str}  EPSS:{epss_str}  "
-                      f"Exploits:{exploits}{kev}{nuclei}")
+                      f"Exploits:{exploits}{kev}{exploited}{ransomware}{nuclei}")
         lines.append(f"    {title}")
         lines.append("")
 
@@ -180,15 +182,30 @@ def format_vuln_detail(data: dict) -> str:
     epss = data.get("epss_score")
     epss_pctl = data.get("epss_percentile")
     is_kev = data.get("is_kev", False)
+    is_vckev = data.get("is_vulncheck_kev", False)
+    is_wild = data.get("is_exploited_wild", False)
+    is_euvd = data.get("is_euvd_exploited", False)
+    ransomware = data.get("ransomware_use")
     kev_date = (data.get("kev_added_at") or "")[:10]
+    vckev_date = (data.get("vulncheck_kev_added_at") or "")[:10]
+    wild_date = (data.get("wild_reported_at") or "")[:10]
+    euvd_id = data.get("euvd_id") or ""
     published = (data.get("cve_published_at") or "")[:10]
     cwes = data.get("cwe_ids") or []
     attack_vec = data.get("attack_vector") or ""
     vuln_type = data.get("vuln_type") or ""
 
+    tags = f"  [{sev}]"
+    if is_kev:
+        tags += "  [KEV]"
+    if is_vckev and not is_kev:
+        tags += "  [EXPLOITED]"
+    if ransomware == "Known":
+        tags += "  [RANSOMWARE]"
+
     lines = [
         f"{'='*60}",
-        f"{cve}  [{sev}]{'  [KEV]' if is_kev else ''}",
+        f"{cve}{tags}",
         f"{'='*60}",
         f"Title: {title}",
         "",
@@ -216,7 +233,15 @@ def format_vuln_detail(data: dict) -> str:
     if published:
         meta.append(f"Published: {published}")
     if is_kev and kev_date:
-        meta.append(f"KEV Added: {kev_date}")
+        meta.append(f"CISA KEV: {kev_date}")
+    if is_vckev and vckev_date:
+        meta.append(f"VulnCheck KEV: {vckev_date}")
+    if is_wild and wild_date:
+        meta.append(f"InTheWild: {wild_date}")
+    if is_euvd and euvd_id:
+        meta.append(f"EUVD: {euvd_id}")
+    if ransomware == "Known":
+        meta.append("Ransomware: CONFIRMED")
     if meta:
         lines.append(" | ".join(meta))
         lines.append("")
@@ -546,10 +571,12 @@ def format_stack_audit(results: dict[str, dict]) -> str:
             epss = v.get("epss_score")
             epss_str = f"{epss*100:.1f}%" if epss is not None else "--"
             kev = " [KEV]" if v.get("is_kev") else ""
+            exploited = " [EXPLOITED]" if v.get("is_vulncheck_kev") and not v.get("is_kev") else ""
+            ransomware_tag = " [RANSOMWARE]" if v.get("ransomware_use") == "Known" else ""
             exploits = v.get("exploit_count", 0)
             title = v.get("title") or "No title"
             lines.append(f"  {cve}  {sev}  CVSS:{cvss_str}  EPSS:{epss_str}  "
-                          f"Exploits:{exploits}{kev}")
+                          f"Exploits:{exploits}{kev}{exploited}{ransomware_tag}")
             lines.append(f"    {title}")
             total_findings += 1
 
@@ -571,10 +598,24 @@ def format_finding(data: dict, target: str | None, notes: str | None) -> str:
     epss = data.get("epss_score")
     desc = data.get("description") or "No description available."
     is_kev = data.get("is_kev", False)
+    is_vckev = data.get("is_vulncheck_kev", False)
+    is_wild = data.get("is_exploited_wild", False)
+    ransomware_use = data.get("ransomware_use")
     cwes = data.get("cwe_ids") or []
     exploits = data.get("exploits") or []
     products = data.get("affected_products") or []
     refs = data.get("references") or []
+
+    exploited_any = is_kev or is_vckev or is_wild
+    exploitation_line = "No" if not exploited_any else "Yes"
+    if is_kev:
+        exploitation_line += " (CISA KEV)"
+    if is_vckev and not is_kev:
+        exploitation_line += " (VulnCheck KEV)"
+    if is_wild:
+        exploitation_line += " (InTheWild.io)"
+    if ransomware_use == "Known":
+        exploitation_line += " — **ransomware campaigns confirmed**"
 
     lines = [
         f"# {cve}: {title}",
@@ -582,7 +623,7 @@ def format_finding(data: dict, target: str | None, notes: str | None) -> str:
         f"**Severity:** {sev}",
         f"**CVSS v3 Score:** {f'{cvss:.1f}  ({cvss_vec})' if cvss is not None else 'N/A'}",
         f"**EPSS Score:** {f'{epss*100:.1f}% probability of exploitation' if epss is not None else 'N/A'}",
-        f"**CISA KEV:** {'Yes — confirmed actively exploited in the wild' if is_kev else 'No'}",
+        f"**Exploited in the Wild:** {exploitation_line}",
         f"**CWE:** {', '.join(cwes) if cwes else 'N/A'}",
         "",
     ]

@@ -159,12 +159,13 @@ TOOLS = [
         description=(
             "Search the Exploit Intelligence Platform for vulnerabilities (CVEs). "
             "Returns a list of matching CVEs with CVSS scores, EPSS exploitation "
-            "probability, exploit counts, and CISA KEV status. Supports full-text "
-            "search, severity/vendor/product/ecosystem/CWE filters, and CVSS/EPSS "
-            "thresholds. Use this for broad searches like 'apache vulnerabilities' "
-            "or filtered queries like 'critical Fortinet CVEs with exploits'. "
+            "probability, exploit counts, CISA KEV status, VulnCheck KEV, "
+            "InTheWild.io exploitation signals, and ransomware attribution. "
+            "Supports full-text search, severity/vendor/product/ecosystem/CWE filters, "
+            "CVSS/EPSS thresholds, plus any_exploited and ransomware filters. "
             "Examples: query='apache httpd' with has_exploits=true; "
             "vendor='fortinet' with severity='critical' and is_kev=true sorted by epss_desc; "
+            "any_exploited=true with ransomware=true for ransomware-linked CVEs; "
             "cwe='89' with min_cvss=9 for critical SQL injection CVEs."
         ),
         inputSchema={
@@ -174,6 +175,8 @@ TOOLS = [
                 "severity": {"type": "string", "enum": ["critical", "high", "medium", "low"], "description": "Filter by severity level"},
                 "has_exploits": {"type": "boolean", "description": "Only return CVEs with public exploit code"},
                 "is_kev": {"type": "boolean", "description": "Only return CISA Known Exploited Vulnerabilities"},
+                "any_exploited": {"type": "boolean", "description": "Only return CVEs exploited in the wild (CISA KEV + VulnCheck KEV + InTheWild.io)"},
+                "ransomware": {"type": "boolean", "description": "Only return CVEs with confirmed ransomware campaign use"},
                 "has_nuclei": {"type": "boolean", "description": "Only return CVEs with Nuclei scanner templates"},
                 "vendor": {"type": "string", "description": "Filter by vendor name (e.g. 'microsoft', 'fortinet')"},
                 "product": {"type": "string", "description": "Filter by product name (e.g. 'exchange', 'pan-os')"},
@@ -582,6 +585,10 @@ def _tool_search(args: dict) -> str:
         params["has_exploits"] = True
     if args.get("is_kev"):
         params["is_kev"] = True
+    if args.get("any_exploited"):
+        params["any_exploited"] = True
+    if args.get("ransomware"):
+        params["ransomware"] = True
     if args.get("has_nuclei"):
         params["has_nuclei"] = True
     if "vendor" in args and args["vendor"]:
