@@ -940,11 +940,25 @@ def _run_http_server(
     # header (sent by browsers) MUST be in the allow-list when present;
     # native MCP clients omit it, which is accepted by default.
     # ------------------------------------------------------------------
+    # NOTE: Binding addresses like 0.0.0.0 / :: mean "all interfaces" and are
+    # not meaningful (or safe) Host header values to allow by default.
+    #
+    # If a user binds to 0.0.0.0/:: and wants remote access, they MUST
+    # explicitly set EIP_MCP_ALLOWED_HOSTS to the hostname/IP clients will use.
     allowed_hosts: set[str] = set()
-    allowed_hosts.add(f"{host}:{port}")
+    bind_all = host in ("0.0.0.0", "::")
+    if not bind_all:
+        allowed_hosts.add(f"{host}:{port}")
+
+    # Local convenience aliases when binding to loopback or all interfaces.
     if host in ("127.0.0.1", "localhost", "::1", "0.0.0.0", "::"):
         for alias in ("127.0.0.1", "localhost"):
             allowed_hosts.add(f"{alias}:{port}")
+
+    # IPv6 loopback Host header may be bracketed.
+    if host in ("::1", "::"):
+        allowed_hosts.add(f"::1:{port}")
+        allowed_hosts.add(f"[::1]:{port}")
 
     extra_hosts = os.environ.get("EIP_MCP_ALLOWED_HOSTS", "")
     for h in extra_hosts.split(","):
@@ -1005,35 +1019,95 @@ def _run_http_server(
     _MAX_BODY_BYTES = 1_048_576
 
     _BODY_TOO_LARGE = JSONResponse(
-        {"jsonrpc": "2.0", "id": "server-error",
+        {"jsonrpc": "2.0", "id": None,
          "error": {"code": -32600, "message": "Request too large"}},
         status_code=413,
     )
 
     class _BodySizeLimitMiddleware:
-        """Reject HTTP requests whose Content-Length exceeds the limit."""
+        """Reject HTTP requests whose body exceeds the limit.
+
+        We check Content-Length when present, but also enforce the cap for
+        chunked/streamed requests by buffering up to the maximum and rejecting
+        anything larger.
+        """
 
         def __init__(self, app: Any) -> None:
             self.app = app
 
         async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-            if scope["type"] == "http":
-                for key, value in scope.get("headers", []):
-                    if key == b"content-length":
-                        try:
-                            if int(value) > _MAX_BODY_BYTES:
-                                await _BODY_TOO_LARGE(scope, receive, send)
-                                return
-                        except (ValueError, TypeError):
-                            pass
+            if scope["type"] != "http":
+                await self.app(scope, receive, send)
+                return
+
+            # Fast path: reject based on Content-Length when present.
+            for key, value in scope.get("headers", []):
+                if key == b"content-length":
+                    try:
+                        if int(value) > _MAX_BODY_BYTES:
+                            await _BODY_TOO_LARGE(scope, receive, send)
+                            return
+                    except (ValueError, TypeError):
+                        pass
+                    break
+
+            # Enforce for chunked/streamed requests by buffering up to the cap.
+            body_parts: list[bytes] = []
+            total = 0
+            more_body = True
+            tail_message: Any | None = None
+
+            # Only pre-read when the request might have a body.
+            method = (scope.get("method") or "").upper()
+            if method in ("POST", "PUT", "PATCH", "DELETE"):
+                while more_body:
+                    message = await receive()
+                    mtype = message.get("type")
+
+                    if mtype == "http.disconnect":
+                        return
+                    if mtype != "http.request":
+                        # Unexpected message type; replay it to the downstream app.
+                        tail_message = message
                         break
+
+                    chunk = message.get("body", b"") or b""
+                    total += len(chunk)
+                    if total > _MAX_BODY_BYTES:
+                        # Drain the remainder to keep the connection tidy.
+                        while message.get("more_body", False):
+                            message = await receive()
+                            if message.get("type") != "http.request":
+                                break
+                        await _BODY_TOO_LARGE(scope, receive, send)
+                        return
+
+                    body_parts.append(chunk)
+                    more_body = bool(message.get("more_body", False))
+
+            if body_parts or tail_message is not None:
+                buffered = b"".join(body_parts)
+                queue: list[Any] = [
+                    {"type": "http.request", "body": buffered, "more_body": False}
+                ]
+                if tail_message is not None:
+                    queue.append(tail_message)
+
+                async def replay_receive() -> Any:
+                    if queue:
+                        return queue.pop(0)
+                    return await receive()
+
+                await self.app(scope, replay_receive, send)
+                return
+
             await self.app(scope, receive, send)
 
     # ------------------------------------------------------------------
     # Suppress Pydantic/MCP-SDK validation internals in error responses
     # ------------------------------------------------------------------
     _GENERIC_PARSE_ERROR = JSONResponse(
-        {"jsonrpc": "2.0", "id": "server-error",
+        {"jsonrpc": "2.0", "id": None,
          "error": {"code": -32700, "message": "Invalid request"}},
         status_code=400,
     )
