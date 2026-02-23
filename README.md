@@ -717,7 +717,7 @@ make tag-release VERSION=0.3.6
 
 ## Dependencies
 
-- `mcp>=1.2.0` — Official MCP Python SDK
+- `mcp>=1.23.0` — Official MCP Python SDK
 - `httpx>=0.27.0` — HTTP client
 - Python 3.10+
 
