@@ -55,6 +55,7 @@ TOOL SELECTION GUIDE:
 - Nuclei templates or Shodan/FOFA/Google dorks → get_nuclei_templates
 - Pentest report finding → generate_finding
 - Read exploit source code → get_exploit_code
+- Full AI analysis for a single exploit (trojan check, MITRE, summary) → get_exploit_analysis
 
 IMPORTANT — search_vulnerabilities vs search_exploits:
 - search_vulnerabilities supports free-text query= ("openssh", "log4j", "apache httpd"). START HERE for product research.
@@ -228,6 +229,25 @@ TOOLS = [
             "properties": {
                 "exploit_id": {"type": "integer", "description": "Platform exploit ID (the [id=XXXXX] number from results — NOT the EDB number)"},
                 "file_path": {"type": "string", "description": "Specific file path to view (optional — auto-selects if omitted)"},
+            },
+            "required": ["exploit_id"],
+        },
+    ),
+    types.Tool(
+        name="get_exploit_analysis",
+        description=(
+            "Get the full AI analysis for a single exploit by its platform ID. "
+            "Returns classification (working_poc, trojan, suspicious, scanner, stub, writeup), "
+            "attack type, complexity, reliability, confidence score, authentication requirements, "
+            "target software, a summary of what the exploit does, prerequisites, "
+            "MITRE ATT&CK techniques, and deception indicators for trojans. "
+            "Use this to check if an exploit is safe before reviewing its code. "
+            "Example: exploit_id=61514 returns a TROJAN warning with deception indicators."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "exploit_id": {"type": "integer", "description": "Platform exploit ID (the [id=XXXXX] number from results — NOT the EDB number)"},
             },
             "required": ["exploit_id"],
         },
@@ -541,6 +561,8 @@ def _dispatch(name: str, args: dict[str, Any]) -> str:
         return _tool_get_vuln(args)
     elif name == "get_exploit_code":
         return _tool_get_code(args)
+    elif name == "get_exploit_analysis":
+        return _tool_get_exploit_analysis(args)
     elif name == "get_nuclei_templates":
         return _tool_get_nuclei(args)
     elif name == "get_platform_stats":
@@ -648,6 +670,12 @@ def _tool_get_code(args: dict) -> str:
 
     code = api_client.get_exploit_code(exploit_id, file_path)
     return formatters.format_exploit_code(code, file_path)
+
+
+def _tool_get_exploit_analysis(args: dict) -> str:
+    exploit_id = validators.validate_exploit_id(args.get("exploit_id", ""))
+    data = api_client.get_exploit_analysis(exploit_id)
+    return formatters.format_exploit_analysis(data)
 
 
 def _tool_get_nuclei(args: dict) -> str:

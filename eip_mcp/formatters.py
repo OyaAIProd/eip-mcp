@@ -476,6 +476,122 @@ def format_nuclei_templates(templates: list[dict], *, header: bool = False) -> s
 
 
 # ---------------------------------------------------------------------------
+# Single exploit analysis
+# ---------------------------------------------------------------------------
+
+def format_exploit_analysis(data: dict) -> str:
+    """Format full LLM analysis for a single exploit."""
+    eid = data.get("id", "?")
+    source = data.get("source", "?")
+    source_id = data.get("source_id") or f"exploit-{eid}"
+    source_url = data.get("source_url") or ""
+    cve = data.get("cve_id") or "no-CVE"
+    cve_title = data.get("cve_title") or ""
+    sev = (data.get("severity_label") or "?").upper()
+    cvss = data.get("cvss_v3_score")
+    cvss_str = f"CVSS:{cvss:.1f}" if cvss is not None else ""
+    cls = data.get("llm_classification") or "unknown"
+    analysis = data.get("llm_analysis")
+
+    lines = [
+        f"{'='*60}",
+        f"EXPLOIT #{eid}  [{source}]  {cve}  [{sev}]  {cvss_str}",
+        f"{'='*60}",
+        f"Name: {source_id}",
+    ]
+    if source_url:
+        lines.append(f"URL: {source_url}")
+    if cve_title:
+        lines.append(f"CVE: {cve_title}")
+
+    # Metadata
+    meta = []
+    if data.get("author_name"):
+        meta.append(f"Author: {data['author_name']}")
+    if data.get("language"):
+        meta.append(f"Language: {data['language']}")
+    if data.get("exploit_rank"):
+        meta.append(f"Rank: {data['exploit_rank']}")
+    stars = data.get("github_stars")
+    if stars:
+        meta.append(f"Stars: {stars}")
+    if data.get("verified"):
+        meta.append("Verified")
+    if data.get("has_code"):
+        meta.append("Has code")
+    if meta:
+        lines.append(" | ".join(meta))
+    lines.append("")
+
+    # Classification
+    lines.append(f"CLASSIFICATION: {cls.upper().replace('_', ' ')}")
+    if cls == "trojan":
+        lines.append("*** WARNING: This exploit has been flagged as a TROJAN. ***")
+        lines.append("*** Do NOT execute this code without thorough manual review. ***")
+    elif cls == "suspicious":
+        lines.append("** CAUTION: This exploit has been flagged as SUSPICIOUS. **")
+    lines.append("")
+
+    if not analysis:
+        lines.append("No detailed LLM analysis available for this exploit.")
+        return "\n".join(lines)
+
+    # Analysis fields
+    lines.append("AI ANALYSIS:")
+    if analysis.get("attack_type"):
+        lines.append(f"  Attack Type:   {analysis['attack_type']}")
+    if analysis.get("complexity"):
+        lines.append(f"  Complexity:    {analysis['complexity']}")
+    if analysis.get("reliability"):
+        lines.append(f"  Reliability:   {analysis['reliability']}")
+    if analysis.get("confidence") is not None:
+        lines.append(f"  Confidence:    {analysis['confidence']:.0%}")
+    if "requires_auth" in analysis and analysis["requires_auth"] is not None:
+        lines.append(f"  Requires Auth: {'Yes' if analysis['requires_auth'] else 'No'}")
+    if analysis.get("target_software"):
+        lines.append(f"  Target:        {analysis['target_software']}")
+    lines.append("")
+
+    # Summary
+    if analysis.get("summary"):
+        lines.append("SUMMARY:")
+        lines.append(f"  {_truncate(analysis['summary'], 500)}")
+        lines.append("")
+
+    # Prerequisites
+    prereqs = analysis.get("prerequisites")
+    if prereqs and isinstance(prereqs, list):
+        lines.append("PREREQUISITES:")
+        for p in prereqs:
+            lines.append(f"  - {p}")
+        lines.append("")
+
+    # MITRE
+    mitre = analysis.get("mitre_techniques")
+    if mitre and isinstance(mitre, list):
+        lines.append("MITRE ATT&CK:")
+        for t in mitre:
+            lines.append(f"  - {t}")
+        lines.append("")
+
+    # Deception indicators
+    indicators = analysis.get("deception_indicators")
+    if indicators and isinstance(indicators, list) and len(indicators) > 0:
+        lines.append("DECEPTION INDICATORS:")
+        for d in indicators:
+            lines.append(f"  - {d}")
+        lines.append("")
+
+    # Malicious flag
+    if analysis.get("is_malicious"):
+        lines.append("*** MALICIOUS: This exploit contains malicious code. ***")
+        lines.append("")
+
+    lines.append(f"Use get_exploit_code with exploit_id={eid} to view the source code.")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
 # Exploit code
 # ---------------------------------------------------------------------------
 

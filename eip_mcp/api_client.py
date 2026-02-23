@@ -206,6 +206,11 @@ def list_vendor_products(vendor: str) -> dict[str, Any]:
     return _request_json(f"/api/v1/vendors/{vendor_seg}/products")
 
 
+def get_exploit_analysis(exploit_id: int) -> dict[str, Any]:
+    """Get a single exploit with its LLM analysis and CVE context."""
+    return _request_json(f"/api/v1/exploits/{exploit_id}")
+
+
 def lookup_alt_id(alt_id: str) -> dict[str, Any]:
     """Look up a vulnerability by alternate ID (EDB-XXXXX, GHSA-XXXXX)."""
     return _request_json("/api/v1/lookup", params={"alt_id": alt_id})
