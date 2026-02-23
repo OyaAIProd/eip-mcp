@@ -7,7 +7,7 @@ Package/command: `eip-mcp`
   <img src="https://exploit-intel.com/static/brand/mark-cyan.svg" width="160" alt="Exploit Intel Platform (EIP)" />
 </p>
 
-An MCP (Model Context Protocol) server that gives AI assistants access to the [Exploit Intelligence Platform](https://exploit-intel.com) — 330K+ vulnerabilities and 70K+ exploits from NVD, CISA KEV, EPSS, ExploitDB, Metasploit, GitHub, and more.
+An MCP (Model Context Protocol) server that gives AI assistants access to the [Exploit Intelligence Platform](https://exploit-intel.com) — 350K+ vulnerabilities and 115K+ exploits from NVD, CISA KEV, VulnCheck KEV, InTheWild.io, ENISA EUVD, OSV.dev, EPSS, ExploitDB, Metasploit, GitHub, and more. Includes ransomware attribution and 4,600+ exploited-in-the-wild signals.
 
 Part of the same project family:
 - [`eip-search`](https://codeberg.org/exploit-intel/eip-search) — terminal client
@@ -583,7 +583,7 @@ Uses `generate_finding` with `cve_id=CVE-2024-3400, target=fw.corp.example.com, 
 **Severity:** CRITICAL
 **CVSS v3 Score:** 10.0  (CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H)
 **EPSS Score:** 94.3% probability of exploitation
-**CISA KEV:** Yes — confirmed actively exploited in the wild
+**Exploited in the Wild:** Yes (CISA KEV) (VulnCheck KEV) (InTheWild.io) — **ransomware campaigns confirmed**
 **CWE:** CWE-77, CWE-20
 
 **Affected Target:** fw.corp.example.com
