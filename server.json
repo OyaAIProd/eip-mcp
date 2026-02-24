@@ -4,7 +4,7 @@
   "title": "Exploit Intelligence Platform \u2014 CVE, Vulnerability and Exploit Database",
   "description": "Real-time CVE, exploit, and vulnerability intelligence for AI assistants (350K+ CVEs, 115K+ PoCs)",
   "websiteUrl": "https://exploit-intel.com",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "icons": [
     {
       "src": "https://exploit-intel.com/static/brand/mark-cyan.svg",
@@ -43,7 +43,7 @@
     {
       "registryType": "pypi",
       "identifier": "eip-mcp",
-      "version": "0.3.8",
+      "version": "0.3.9",
       "transport": {
         "type": "stdio"
       },
