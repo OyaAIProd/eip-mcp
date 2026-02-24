@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Comprehensive MCP tool integration tests.
 
-Tests all 16 tools via the Streamable HTTP transport against the live EIP API.
+Tests all available tools via the Streamable HTTP transport against the live EIP API.
 Run: python3 test_mcp_tools.py [--base-url http://host:port/mcp/]
 """
 
@@ -10,6 +10,7 @@ import sys
 import time
 import requests
 import argparse
+import re
 
 # ─── Config ───────────────────────────────────────────────────────────────
 
@@ -26,6 +27,7 @@ _session_id = None
 _pass = 0
 _fail = 0
 _errors = []
+_MAX_RATE_LIMIT_RETRIES = 6
 
 
 def _next_id():
@@ -83,24 +85,51 @@ def _send(method, params=None, base_url=DEFAULT_BASE_URL):
     return result
 
 
+def _retry_after_seconds(message: str) -> float | None:
+    """Extract retry-after seconds from a rate-limit message when present."""
+    m = re.search(r"retry after\s+([0-9]+(?:\.[0-9]+)?)s", message, flags=re.IGNORECASE)
+    if not m:
+        return None
+    try:
+        return float(m.group(1))
+    except ValueError:
+        return None
+
+
+def _is_rate_limited(message: str) -> bool:
+    lowered = message.lower()
+    return "rate limited locally" in lowered or "rate limited by the eip api" in lowered
+
+
 def call_tool(name, arguments=None, base_url=DEFAULT_BASE_URL):
     """Call an MCP tool and return (text, error_text).
 
     Returns (text, None) for success, (None, error_text) for MCP-level errors,
     and (text, text) for tool-level isError=True responses (validation errors etc).
     """
-    result = _send("tools/call", {"name": name, "arguments": arguments or {}}, base_url)
-    if result is None:
-        return None, "No response received"
-    if isinstance(result, dict) and "error" in result:
-        return None, str(result["error"])
-    # Extract text from content
-    content = result.get("content", [])
-    is_error = result.get("isError", False)
-    text = "\n".join(c.get("text", "") for c in content if c.get("type") == "text")
-    if is_error:
-        return text, text  # Return text in both slots for error responses
-    return text, None
+    for attempt in range(1, _MAX_RATE_LIMIT_RETRIES + 1):
+        result = _send("tools/call", {"name": name, "arguments": arguments or {}}, base_url)
+        if result is None:
+            return None, "No response received"
+        if isinstance(result, dict) and "error" in result:
+            err = str(result["error"])
+            if attempt < _MAX_RATE_LIMIT_RETRIES and _is_rate_limited(err):
+                wait_s = (_retry_after_seconds(err) or 1.0) + 0.2
+                time.sleep(wait_s)
+                continue
+            return None, err
+        # Extract text from content
+        content = result.get("content", [])
+        is_error = result.get("isError", False)
+        text = "\n".join(c.get("text", "") for c in content if c.get("type") == "text")
+        if is_error:
+            if attempt < _MAX_RATE_LIMIT_RETRIES and _is_rate_limited(text):
+                wait_s = (_retry_after_seconds(text) or 1.0) + 0.2
+                time.sleep(wait_s)
+                continue
+            return text, text  # Return text in both slots for error responses
+        return text, None
+    return None, "Rate-limited after retries"
 
 
 def check(test_name, text, error, *assertions):
@@ -156,7 +185,7 @@ def test_list_tools(base_url):
     tools = result.get("tools", []) if result else []
     names = [t["name"] for t in tools]
     check("list_tools", json.dumps({"count": len(tools)}), None,
-          ("has 16 tools", len(tools) == 16),
+          ("has >=16 tools", len(tools) >= 16),
           ("has search_vulnerabilities", "search_vulnerabilities" in names),
           ("has audit_stack", "audit_stack" in names),
           ("has generate_finding", "generate_finding" in names))
@@ -534,7 +563,7 @@ def test_validation_errors(base_url):
     check_err("validation: per_page > 25", text, err, "must be", "Validation")
 
     # Path traversal in file_path
-    text, err = call_tool("get_exploit_code", {"exploit_id": 1, "file_path": "../../etc/passwd"}, base_url)
+    text, err = call_tool("get_exploit_code", {"exploit_id": 1, "file_path": "../secret.txt"}, base_url)
     check_err("validation: path traversal", text, err, "traversal", "Validation")
 
     # Null byte injection

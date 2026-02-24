@@ -111,13 +111,22 @@ class RateLimiter:
     def check_or_raise(self, cost: int = 1) -> None:
         if not self.enabled():
             return
+        try:
+            cost = int(cost)
+        except (TypeError, ValueError):
+            cost = 1
+        if cost <= 0:
+            return
         now = time.monotonic()
         with self._lock:
             cutoff = now - self.period_s
             while self._times and self._times[0] < cutoff:
                 self._times.popleft()
+            # If one call costs more than the whole window budget, fail cleanly.
+            if cost > self.max_calls:
+                raise LocalRateLimitError(self.period_s)
             if len(self._times) + cost > self.max_calls:
-                retry_after = (self._times[0] + self.period_s) - now
+                retry_after = ((self._times[0] + self.period_s) - now) if self._times else self.period_s
                 raise LocalRateLimitError(retry_after)
             for _ in range(cost):
                 self._times.append(now)
@@ -141,6 +150,27 @@ def _float_env(name: str, default: float) -> float:
         return float(raw)
     except ValueError:
         return default
+
+
+def _estimate_audit_stack_cost(args: dict[str, Any]) -> int:
+    """Estimate local rate-limit cost for audit_stack by requested tech count.
+
+    audit_stack does up to 2 backend API calls per technology (product + fallback query).
+    """
+    raw = args.get("technologies")
+    if not isinstance(raw, str):
+        return 10  # conservative fallback
+    tech_count = len([t for t in raw.split(",") if t.strip()])
+    if tech_count <= 0:
+        return 10  # conservative fallback for malformed input
+    tech_count = min(tech_count, validators.MAX_TECHNOLOGIES)
+    return min(10, tech_count * 2)
+
+
+def _tool_cost(name: str, args: dict[str, Any]) -> int:
+    if name == "audit_stack":
+        return _estimate_audit_stack_cost(args)
+    return 1
 
 
 _MAX_CONCURRENCY = max(0, _int_env("EIP_MCP_MAX_CONCURRENCY", 4))
@@ -489,12 +519,8 @@ async def handle_call_tool(name: str, arguments: dict[str, Any] | None):
     """
     args = arguments or {}
 
-    # Composite tools make multiple backend API calls per invocation.
-    # Charge them proportionally so one client can't amplify load.
-    _TOOL_COST = {"audit_stack": 10}  # up to 5 techs × 2 API calls
-
     try:
-        _RATE_LIMITER.check_or_raise(cost=_TOOL_COST.get(name, 1))
+        _RATE_LIMITER.check_or_raise(cost=_tool_cost(name, args))
 
         global _CONCURRENCY_SEM
         if _MAX_CONCURRENCY and _CONCURRENCY_SEM is None:
@@ -667,6 +693,22 @@ def _tool_get_code(args: dict) -> str:
         # Auto-select: list files and pick the best one
         files = api_client.list_exploit_files(exploit_id)
         if not files:
+            try:
+                meta = api_client.get_exploit_analysis(exploit_id)
+            except api_client.APIError:
+                meta = {}
+            source = (meta.get("source") or "").lower()
+            source_url = meta.get("source_url")
+            if source == "metasploit" and source_url:
+                return (
+                    f"No local code files are mirrored for exploit {exploit_id} (source: metasploit).\n"
+                    f"Use source_url instead: {source_url}"
+                )
+            if source_url:
+                return (
+                    f"No local code files found for exploit {exploit_id}.\n"
+                    f"Upstream source URL: {source_url}"
+                )
             return f"No code files found for exploit {exploit_id}."
         file_path = _pick_main_file(files)
         if not file_path:
