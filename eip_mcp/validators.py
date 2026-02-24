@@ -19,9 +19,28 @@ _SORT_OPTIONS = frozenset({"newest", "oldest", "cvss_desc", "epss_desc", "releva
 _ECOSYSTEMS = frozenset({"npm", "pip", "maven", "go", "crates", "nuget", "rubygems", "composer"})
 _ATTACK_TYPES = frozenset({"rce", "sqli", "xss", "dos", "lpe", "auth_bypass", "info_leak", "deserialization", "other"})
 _COMPLEXITIES = frozenset({"trivial", "simple", "moderate", "complex"})
-_RELIABILITIES = frozenset({"reliable", "unreliable", "untested"})
-_SOURCES = frozenset({"github", "metasploit", "exploitdb", "nomisec", "writeup"})
-_LLM_CLASSIFICATIONS = frozenset({"working_poc", "trojan", "suspicious", "scanner", "stub", "writeup", "tool"})
+_RELIABILITIES = frozenset({"reliable", "unreliable", "untested", "theoretical"})
+# Keep this list in sync with backend data sources surfaced by /api/v1/exploits.
+_SOURCES = frozenset({
+    "github",
+    "metasploit",
+    "exploitdb",
+    "nomisec",
+    "writeup",
+    "gitlab",
+    "inthewild",
+    "vulncheck_xdb",
+})
+_LLM_CLASSIFICATIONS = frozenset({
+    "working_poc",
+    "trojan",
+    "suspicious",
+    "scanner",
+    "stub",
+    "writeup",
+    "tool",
+    "no_code",
+})
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _TECH_NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,49}$")
 
@@ -299,6 +318,8 @@ def validate_file_path(raw: str) -> str:
         raise ValidationError("Path traversal blocked: '..' not allowed in file path")
     if cleaned.startswith("/") or cleaned.startswith("\\"):
         raise ValidationError("Absolute paths not allowed")
+    if re.match(r"^[A-Za-z]:[\\/]", cleaned):
+        raise ValidationError("Drive-letter absolute paths not allowed")
     if "~" in cleaned:
         raise ValidationError("Home directory expansion not allowed in file path")
     return cleaned

@@ -67,7 +67,7 @@ KEY CONCEPTS:
 - CVSS: Severity score (0-10). Critical >= 9.0, High >= 7.0, Medium >= 4.0.
 - KEV: CISA Known Exploited Vulnerabilities — confirmed actively exploited in the wild.
 - Exploit ranking: Metasploit modules > verified ExploitDB > GitHub by stars. Trojans flagged at bottom.
-- AI Analysis: 61K+ exploits analyzed. Results include attack_type (RCE, SQLi, XSS, DoS, LPE, auth_bypass, info_leak), complexity (trivial/simple/moderate/complex), reliability (reliable/unreliable/untested), target_software, MITRE ATT&CK techniques, and deception_indicators for trojans.
+- AI Analysis: 61K+ exploits analyzed. Results include attack_type (RCE, SQLi, XSS, DoS, LPE, auth_bypass, info_leak), complexity (trivial/simple/moderate/complex), reliability (reliable/unreliable/untested/theoretical), target_software, MITRE ATT&CK techniques, and deception_indicators for trojans.
 MULTI-TOOL WORKFLOWS:
 - "Tell me about CVE-XXXX": get_vulnerability → full brief including exploits with MITRE techniques
 - "What vulns affect Apache?": search_vulnerabilities(query="apache httpd", has_exploits=true) → get_vulnerability on top hits
@@ -228,7 +228,11 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "exploit_id": {"type": "integer", "description": "Platform exploit ID (the [id=XXXXX] number from results — NOT the EDB number)"},
-                "file_path": {"type": "string", "description": "Specific file path to view (optional — auto-selects if omitted)"},
+                "file_path": {
+                    "type": "string",
+                    "description": "Relative path inside the exploit archive (optional — auto-selects if omitted). Absolute paths and traversal patterns are rejected.",
+                    "pattern": r"^(?![\\/])(?![A-Za-z]:[\\/])(?!.*\.\.)(?!.*~).{1,500}$",
+                },
             },
             "required": ["exploit_id"],
         },
@@ -290,12 +294,12 @@ TOOLS = [
         name="search_exploits",
         description=(
             "Browse and filter exploits using STRUCTURED FILTERS ONLY (no free-text query). "
-            "Use this to filter by source (github, metasploit, exploitdb, nomisec), language "
+            "Use this to filter by source (github, metasploit, exploitdb, nomisec, gitlab, inthewild, vulncheck_xdb), language "
             "(python, ruby, etc.), LLM classification (working_poc, trojan, suspicious, scanner, "
-            "stub, writeup), author, min stars, code availability, CVE ID, vendor, or product. "
+            "stub, writeup, tool, no_code), author, min stars, code availability, CVE ID, vendor, or product. "
             "Also filter by AI analysis: attack_type (RCE, SQLi, XSS, DoS, LPE, auth_bypass, "
             "info_leak), complexity (trivial/simple/moderate/complex), reliability "
-            "(reliable/unreliable/untested), requires_auth. "
+            "(reliable/unreliable/untested/theoretical), requires_auth. "
             "NOTE: To search by product name (e.g. 'OpenSSH', 'Apache'), use "
             "search_vulnerabilities instead — it has free-text query and get_vulnerability "
             "already includes exploits in the response. "
@@ -307,12 +311,12 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "source": {"type": "string", "description": "Filter by source: github (direct GitHub crawl, ~400), metasploit (~3,900 modules), exploitdb (~52K), nomisec (GitHub PoCs via nomi-sec, ~19K — most GitHub exploits are here), writeup (reference writeups)"},
+                "source": {"type": "string", "description": "Filter by source: github, metasploit, exploitdb, nomisec, writeup, gitlab, inthewild, vulncheck_xdb"},
                 "language": {"type": "string", "description": "Filter by language: python, ruby, go, c, etc."},
-                "llm_classification": {"type": "string", "description": "Filter by LLM classification: working_poc, trojan, suspicious, scanner, stub, writeup, tool"},
+                "llm_classification": {"type": "string", "description": "Filter by LLM classification: working_poc, trojan, suspicious, scanner, stub, writeup, tool, no_code"},
                 "attack_type": {"type": "string", "description": "Filter by attack type from AI analysis: RCE, SQLi, XSS, DoS, LPE, auth_bypass, info_leak, deserialization, other"},
                 "complexity": {"type": "string", "description": "Filter by exploit complexity: trivial, simple, moderate, complex"},
-                "reliability": {"type": "string", "description": "Filter by exploit reliability: reliable, unreliable, untested"},
+                "reliability": {"type": "string", "description": "Filter by exploit reliability: reliable, unreliable, untested, theoretical"},
                 "requires_auth": {"type": "boolean", "description": "Filter by whether exploit requires authentication"},
                 "author": {"type": "string", "description": "Filter by author name"},
                 "min_stars": {"type": "integer", "description": "Minimum GitHub stars"},
