@@ -51,7 +51,7 @@ RUN DEB_ARCH=$(dpkg --print-architecture) && mkdir /out && fpm \
     -v "${VERSION}~${SUITE}" \
     -a "${DEB_ARCH}" \
     --description "MCP server for the Exploit Intelligence Platform — vulnerability and exploit intelligence for AI assistants" \
-    --url "https://codeberg.org/exploit-intel/eip-mcp" \
+    --url "https://github.com/exploitintel/eip-mcp" \
     --license "MIT" \
     --maintainer "Exploit Intelligence Platform" \
     --vendor "Exploit Intelligence Platform" \
