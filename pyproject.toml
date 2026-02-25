@@ -41,7 +41,7 @@ eip-mcp = "eip_mcp.server:main"
 
 [project.urls]
 Homepage = "https://exploit-intel.com"
-Repository = "https://codeberg.org/exploit-intel/eip-mcp"
+Repository = "https://github.com/exploitintel/eip-mcp"
 
 [tool.setuptools.packages.find]
 include = ["eip_mcp*"]

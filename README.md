@@ -7,11 +7,11 @@ Package/command: `eip-mcp`
   <img src="https://exploit-intel.com/static/brand/mark-cyan.svg" width="160" alt="Exploit Intel Platform (EIP)" />
 </p>
 
-An MCP (Model Context Protocol) server that gives AI assistants access to the [Exploit Intelligence Platform](https://exploit-intel.com) — 350K+ vulnerabilities and 115K+ exploits from NVD, CISA KEV, VulnCheck KEV, InTheWild.io, ENISA EUVD, OSV.dev, EPSS, ExploitDB, Metasploit, GitHub, and more. Includes ransomware attribution and 4,600+ exploited-in-the-wild signals.
+An MCP (Model Context Protocol) server that gives AI assistants access to the [Exploit Intelligence Platform](https://exploit-intel.com) — hundreds of thousands of vulnerabilities and exploits from NVD, CISA KEV, VulnCheck KEV, InTheWild.io, ENISA EUVD, OSV.dev, EPSS, ExploitDB, Metasploit, GitHub, and more. Includes ransomware attribution and thousands of exploited-in-the-wild signals.
 
 Part of the same project family:
-- [`eip-search`](https://codeberg.org/exploit-intel/eip-search) — terminal client
-- [`eip-mcp`](https://codeberg.org/exploit-intel/eip-mcp) — MCP server for AI assistants
+- [`eip-search`](https://github.com/exploitintel/eip-search) — terminal client
+- [`eip-mcp`](https://github.com/exploitintel/eip-mcp) — MCP server for AI assistants
 
 ## Highlights
 
@@ -88,20 +88,22 @@ pip install eip-mcp
 ### Kali Linux / Debian / Ubuntu
 
 ```bash
-# Python 3 is pre-installed on Kali. Install pip if needed:
-sudo apt update && sudo apt install -y python3-pip python3-venv
+# Option 1: Native APT repo (recommended on Kali/Debian/Ubuntu)
+curl -fsSL https://repo.exploit-intel.com/setup.sh | sudo bash
+sudo apt install -y eip-mcp
 
-# Recommended: pipx (isolated install, eip-mcp command available globally)
+# Option 2: pipx (isolated install, eip-mcp command available globally)
 sudo apt install -y pipx
 pipx install eip-mcp
 
-# Alternative: virtual environment
+# Option 3: virtual environment
+sudo apt update && sudo apt install -y python3-pip python3-venv
 python3 -m venv ~/.venvs/eip-mcp
 source ~/.venvs/eip-mcp/bin/activate
 pip install eip-mcp
 ```
 
-> **Kali users**: If you see `error: externally-managed-environment`, use `pipx` or a virtual environment. Kali 2024+ enforces PEP 668 which blocks global pip installs.
+> **Kali users**: If you see `error: externally-managed-environment`, use APT, `pipx`, or a virtual environment. Kali 2024+ enforces PEP 668 and blocks global pip installs.
 
 ### Windows
 
@@ -128,7 +130,7 @@ pipx install eip-mcp
 ### From Source (all platforms)
 
 ```bash
-git clone https://codeberg.org/exploit-intel/eip-mcp.git
+git clone https://github.com/exploitintel/eip-mcp.git
 cd eip-mcp
 python3 -m venv .venv
 source .venv/bin/activate      # Linux/macOS
@@ -674,46 +676,6 @@ For higher rate limits, set an API key in the MCP config:
 ```
 
 No API key is required. The public API allows 60 requests/minute.
-
-## Building from Source
-
-### Build Dependencies
-
-| Target | Requirements |
-|---|---|
-| `make build` | Python 3, `build` module (`pip install build`) |
-| `make check` / `make pypi` | `twine` (`pip install twine`) |
-| `make deb` | Docker |
-
-```bash
-pip install build twine
-```
-
-### PyPI (wheel + sdist)
-
-```bash
-make build          # build dist/*.whl and dist/*.tar.gz
-make check          # validate with twine
-make pypi           # upload to PyPI
-```
-
-### .deb Packages
-
-Build for a single distro or all supported targets:
-
-```bash
-make deb DISTRO=ubuntu-noble      # Ubuntu 24.04
-make deb DISTRO=kali              # Kali Rolling
-make deb                          # all distros
-```
-
-### Releasing
-
-Bump version, commit, tag, and push. CI builds PyPI packages and `.deb`s for all supported distros and architectures, uploads to PyPI, and publishes to the APT repo automatically.
-
-```bash
-make tag-release VERSION=0.3.6
-```
 
 ## Dependencies
 
