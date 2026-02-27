@@ -1,8 +1,6 @@
 # Exploit Intel Platform MCP Server
 <!-- mcp-name: com.exploit-intel/eip-mcp -->
 
-[![MCP Badge](https://lobehub.com/badge/mcp-full/exploit-intel-eip-mcp?theme=light)](https://lobehub.com/mcp/exploit-intel-eip-mcp)
-
 Package/command: `eip-mcp`
 
 <p align="center">
@@ -688,3 +686,7 @@ No API key is required. The public API allows 60 requests/minute.
 ## License
 
 MIT
+
+---
+
+[![MCP Badge](https://lobehub.com/badge/mcp-full/exploit-intel-eip-mcp?theme=light)](https://lobehub.com/mcp/exploit-intel-eip-mcp)
