@@ -509,6 +509,337 @@ async def handle_list_tools() -> list[types.Tool]:
     return TOOLS
 
 
+# ---------------------------------------------------------------------------
+# Prompt definitions (MCP Prompts / "Skills")
+# ---------------------------------------------------------------------------
+
+PROMPTS = [
+    types.Prompt(
+        name="investigate-cve",
+        description="Deep-dive investigation of a specific CVE — vulnerability details, exploit analysis, code review, and Nuclei templates",
+        arguments=[
+            types.PromptArgument(
+                name="cve_id",
+                description="CVE or EIP identifier (e.g. 'CVE-2024-3400')",
+                required=True,
+            ),
+        ],
+    ),
+    types.Prompt(
+        name="audit-stack",
+        description="Audit a technology stack for exploitable vulnerabilities, sorted by exploitation probability",
+        arguments=[
+            types.PromptArgument(
+                name="technologies",
+                description="Comma-separated list of technologies (e.g. 'nginx, postgresql, node.js'). Max 5.",
+                required=True,
+            ),
+        ],
+    ),
+    types.Prompt(
+        name="pentest-finding",
+        description="Generate a professional pentest report finding for a specific vulnerability",
+        arguments=[
+            types.PromptArgument(
+                name="cve_id",
+                description="CVE or EIP identifier (e.g. 'CVE-2024-3400')",
+                required=True,
+            ),
+            types.PromptArgument(
+                name="target",
+                description="Target system tested (e.g. 'fw.corp.example.com')",
+                required=False,
+            ),
+            types.PromptArgument(
+                name="notes",
+                description="Tester notes to include in the finding",
+                required=False,
+            ),
+        ],
+    ),
+    types.Prompt(
+        name="threat-landscape",
+        description="Analyze the threat landscape for a specific vendor or product — KEV, ransomware, and actively exploited vulnerabilities",
+        arguments=[
+            types.PromptArgument(
+                name="vendor",
+                description="Vendor name (e.g. 'fortinet', 'microsoft')",
+                required=True,
+            ),
+            types.PromptArgument(
+                name="product",
+                description="Product name to narrow the analysis (e.g. 'exchange_server')",
+                required=False,
+            ),
+        ],
+    ),
+    types.Prompt(
+        name="exploit-analysis",
+        description="Safety-first analysis of a specific exploit — AI classification, trojan check, code review, and MITRE ATT&CK mapping",
+        arguments=[
+            types.PromptArgument(
+                name="exploit_id",
+                description="Platform exploit ID (the [id=XXXXX] number from results)",
+                required=True,
+            ),
+        ],
+    ),
+    types.Prompt(
+        name="trending-threats",
+        description="Briefing on trending threats — recently published vulnerabilities with active exploitation or high EPSS scores",
+        arguments=[
+            types.PromptArgument(
+                name="days",
+                description="Look-back window in days (default: 7)",
+                required=False,
+            ),
+            types.PromptArgument(
+                name="focus",
+                description="Focus area: 'kev' for CISA KEV, 'ransomware' for ransomware-linked, 'exploited' for any in-the-wild exploitation (default: exploited)",
+                required=False,
+            ),
+        ],
+    ),
+]
+
+
+@server.list_prompts()
+async def handle_list_prompts() -> list[types.Prompt]:
+    return PROMPTS
+
+
+@server.get_prompt()
+async def handle_get_prompt(
+    name: str, arguments: dict[str, str] | None
+) -> types.GetPromptResult:
+    args = arguments or {}
+    builders = {
+        "investigate-cve": _prompt_investigate_cve,
+        "audit-stack": _prompt_audit_stack,
+        "pentest-finding": _prompt_pentest_finding,
+        "threat-landscape": _prompt_threat_landscape,
+        "exploit-analysis": _prompt_exploit_analysis,
+        "trending-threats": _prompt_trending_threats,
+    }
+    builder = builders.get(name)
+    if not builder:
+        raise ValueError(f"Unknown prompt: {name}")
+    return builder(args)
+
+
+def _prompt_investigate_cve(args: dict[str, str]) -> types.GetPromptResult:
+    cve_id = args.get("cve_id", "CVE-XXXX-XXXXX")
+    return types.GetPromptResult(
+        description=f"Investigate {cve_id}",
+        messages=[
+            types.PromptMessage(
+                role="user",
+                content=types.TextContent(
+                    type="text",
+                    text=(
+                        f"Conduct a deep-dive investigation of {cve_id}.\n\n"
+                        "Follow this workflow:\n"
+                        f"1. Call get_vulnerability for {cve_id} to get the full intelligence brief "
+                        "(severity, CVSS, EPSS, description, affected products, and ranked exploits).\n"
+                        "2. For each exploit listed, call get_exploit_analysis to check its AI classification "
+                        "(working_poc, trojan, suspicious), attack type, complexity, reliability, and MITRE ATT&CK techniques. "
+                        "Flag any trojans or suspicious exploits.\n"
+                        "3. For the highest-ranked non-trojan exploit, call get_exploit_code to retrieve "
+                        "and review the source code. Summarize what it does.\n"
+                        f"4. Call get_nuclei_templates for {cve_id} to find scanner templates and recon dorks.\n\n"
+                        "Present a structured report with:\n"
+                        "- Executive summary (severity, exploitability, real-world risk)\n"
+                        "- Technical details (attack vector, prerequisites, affected versions)\n"
+                        "- Exploit landscape (available exploits ranked by quality, trojan warnings)\n"
+                        "- Detection & scanning (Nuclei templates, Shodan/FOFA dorks)\n"
+                        "- Remediation guidance"
+                    ),
+                ),
+            ),
+        ],
+    )
+
+
+def _prompt_audit_stack(args: dict[str, str]) -> types.GetPromptResult:
+    technologies = args.get("technologies", "")
+    return types.GetPromptResult(
+        description=f"Audit technology stack: {technologies}",
+        messages=[
+            types.PromptMessage(
+                role="user",
+                content=types.TextContent(
+                    type="text",
+                    text=(
+                        f"Audit the following technology stack for exploitable vulnerabilities: {technologies}\n\n"
+                        "Follow this workflow:\n"
+                        f"1. Call audit_stack with technologies=\"{technologies}\" to get a risk-sorted "
+                        "overview of critical/high severity CVEs with public exploits.\n"
+                        "2. For the top 3-5 highest-risk findings (by EPSS score), call get_vulnerability "
+                        "to get full details including exploit availability and MITRE ATT&CK techniques.\n\n"
+                        "Present a prioritized report with:\n"
+                        "- Executive summary (total findings, critical count, immediate actions needed)\n"
+                        "- Priority 1 — patch immediately (actively exploited, high EPSS, CISA KEV)\n"
+                        "- Priority 2 — patch soon (exploit available, high CVSS but lower EPSS)\n"
+                        "- Priority 3 — monitor (high severity but no public exploit yet)\n"
+                        "- For each finding: CVE ID, CVSS, EPSS, exploit availability, and remediation"
+                    ),
+                ),
+            ),
+        ],
+    )
+
+
+def _prompt_pentest_finding(args: dict[str, str]) -> types.GetPromptResult:
+    cve_id = args.get("cve_id", "CVE-XXXX-XXXXX")
+    target = args.get("target", "")
+    notes = args.get("notes", "")
+    target_clause = f", target=\"{target}\"" if target else ""
+    notes_clause = f", notes=\"{notes}\"" if notes else ""
+    return types.GetPromptResult(
+        description=f"Generate pentest finding for {cve_id}",
+        messages=[
+            types.PromptMessage(
+                role="user",
+                content=types.TextContent(
+                    type="text",
+                    text=(
+                        f"Generate a professional pentest report finding for {cve_id}.\n\n"
+                        "Follow this workflow:\n"
+                        f'1. Call generate_finding with cve_id="{cve_id}"{target_clause}{notes_clause} '
+                        "to get the formatted finding.\n"
+                        "2. Review the output and enhance it with:\n"
+                        "   - Clear risk rating and business impact statement\n"
+                        "   - Specific remediation steps (not just 'apply patch')\n"
+                        "   - Evidence section describing how the vulnerability was confirmed\n"
+                        "   - References to vendor advisories and patches\n\n"
+                        "Output the final finding in Markdown format, ready to paste into a pentest report."
+                    ),
+                ),
+            ),
+        ],
+    )
+
+
+def _prompt_threat_landscape(args: dict[str, str]) -> types.GetPromptResult:
+    vendor = args.get("vendor", "")
+    product = args.get("product", "")
+    product_clause = f" (product: {product})" if product else ""
+    product_filter = f', product="{product}"' if product else ""
+    return types.GetPromptResult(
+        description=f"Threat landscape for {vendor}{product_clause}",
+        messages=[
+            types.PromptMessage(
+                role="user",
+                content=types.TextContent(
+                    type="text",
+                    text=(
+                        f"Analyze the threat landscape for vendor: {vendor}{product_clause}.\n\n"
+                        "Follow this workflow:\n"
+                        f'1. Call list_products with vendor="{vendor}" to discover all products and their '
+                        "vulnerability counts.\n"
+                        f'2. Call search_vulnerabilities with vendor="{vendor}"{product_filter}, '
+                        'is_kev=true, sort="newest" to find CISA KEV entries.\n'
+                        f'3. Call search_vulnerabilities with vendor="{vendor}"{product_filter}, '
+                        'any_exploited=true, sort="epss_desc" to find actively exploited CVEs.\n'
+                        f'4. Call search_vulnerabilities with vendor="{vendor}"{product_filter}, '
+                        'ransomware=true to find ransomware-linked CVEs.\n\n'
+                        "Present a structured threat landscape report with:\n"
+                        "- Overview (total products, total CVEs, KEV count)\n"
+                        "- Actively exploited vulnerabilities (sorted by EPSS)\n"
+                        "- Ransomware-linked vulnerabilities\n"
+                        "- CISA KEV entries requiring urgent patching\n"
+                        "- Trend analysis (are things getting better or worse?)"
+                    ),
+                ),
+            ),
+        ],
+    )
+
+
+def _prompt_exploit_analysis(args: dict[str, str]) -> types.GetPromptResult:
+    exploit_id = args.get("exploit_id", "0")
+    return types.GetPromptResult(
+        description=f"Analyze exploit {exploit_id}",
+        messages=[
+            types.PromptMessage(
+                role="user",
+                content=types.TextContent(
+                    type="text",
+                    text=(
+                        f"Perform a safety-first analysis of exploit {exploit_id}.\n\n"
+                        "Follow this workflow:\n"
+                        f"1. FIRST call get_exploit_analysis for exploit_id={exploit_id} to check "
+                        "the AI classification. If it is classified as 'trojan' or 'suspicious', "
+                        "WARN prominently and list all deception indicators. Do NOT proceed to code "
+                        "review for trojans.\n"
+                        f"2. If the exploit is classified as safe (working_poc, scanner, tool), "
+                        f"call get_exploit_code for exploit_id={exploit_id} to retrieve the source code.\n"
+                        "3. Review the code and identify:\n"
+                        "   - Attack type and technique\n"
+                        "   - Prerequisites (authentication, network access, specific versions)\n"
+                        "   - Reliability assessment\n"
+                        "   - MITRE ATT&CK techniques used\n\n"
+                        "Present a structured analysis with:\n"
+                        "- Safety verdict (safe / suspicious / trojan) with confidence score\n"
+                        "- Technical summary of what the exploit does\n"
+                        "- Attack prerequisites and complexity\n"
+                        "- MITRE ATT&CK mapping\n"
+                        "- Code review highlights (key functions, payloads, indicators)"
+                    ),
+                ),
+            ),
+        ],
+    )
+
+
+def _prompt_trending_threats(args: dict[str, str]) -> types.GetPromptResult:
+    days = args.get("days", "7")
+    focus = args.get("focus", "exploited")
+
+    # Build the date filter description
+    try:
+        days_int = int(days)
+    except (ValueError, TypeError):
+        days_int = 7
+
+    # Map focus to search parameters
+    focus_map = {
+        "kev": ('is_kev=true', "CISA Known Exploited Vulnerabilities"),
+        "ransomware": ('ransomware=true', "ransomware-linked vulnerabilities"),
+        "exploited": ('any_exploited=true', "vulnerabilities exploited in the wild"),
+    }
+    filter_param, focus_desc = focus_map.get(focus, focus_map["exploited"])
+
+    return types.GetPromptResult(
+        description=f"Trending threats — last {days_int} days ({focus})",
+        messages=[
+            types.PromptMessage(
+                role="user",
+                content=types.TextContent(
+                    type="text",
+                    text=(
+                        f"Generate a trending threats briefing for the last {days_int} days, "
+                        f"focused on {focus_desc}.\n\n"
+                        "Follow this workflow:\n"
+                        f"1. Call search_vulnerabilities with {filter_param}, sort=\"newest\", "
+                        f"per_page=10 to find recent {focus_desc}.\n"
+                        "2. Call search_vulnerabilities with has_exploits=true, sort=\"epss_desc\", "
+                        "per_page=10, min_epss=0.5 to find CVEs most likely to be exploited soon.\n"
+                        "3. For the top 3 most critical findings, call get_vulnerability to get full "
+                        "details and exploit landscape.\n\n"
+                        "Present a threat intelligence briefing with:\n"
+                        "- Executive summary (key takeaways for security leadership)\n"
+                        "- Critical alerts (actively exploited, requires immediate action)\n"
+                        "- Emerging threats (high EPSS, exploit available, not yet widely exploited)\n"
+                        "- Recommendations (what to patch first, what to monitor)\n"
+                        "- Statistics (total new CVEs, exploit counts, KEV additions)"
+                    ),
+                ),
+            ),
+        ],
+    )
+
+
 @server.call_tool()
 async def handle_call_tool(name: str, arguments: dict[str, Any] | None):
     """Route tool calls to handlers with validation and error handling.

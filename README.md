@@ -1,6 +1,8 @@
 # Exploit Intel Platform MCP Server
 <!-- mcp-name: com.exploit-intel/eip-mcp -->
 
+[![MCP Badge](https://lobehub.com/badge/mcp-full/exploit-intel-eip-mcp?theme=light)](https://lobehub.com/mcp/exploit-intel-eip-mcp)
+
 Package/command: `eip-mcp`
 
 <p align="center">

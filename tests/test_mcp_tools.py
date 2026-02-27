@@ -647,6 +647,89 @@ def test_edge_cases(base_url):
           ("works", "STACK AUDIT" in (text or "")))
 
 
+# ─── Prompt tests ─────────────────────────────────────────────────────────
+
+def test_list_prompts(base_url):
+    """Test prompt listing."""
+    print("\n=== LIST PROMPTS ===")
+    result = _send("prompts/list", {}, base_url)
+    prompts = result.get("prompts", []) if result else []
+    names = [p["name"] for p in prompts]
+    check("list_prompts", json.dumps({"count": len(prompts)}), None,
+          ("has 6 prompts", len(prompts) == 6),
+          ("has investigate-cve", "investigate-cve" in names),
+          ("has audit-stack", "audit-stack" in names),
+          ("has pentest-finding", "pentest-finding" in names),
+          ("has threat-landscape", "threat-landscape" in names),
+          ("has exploit-analysis", "exploit-analysis" in names),
+          ("has trending-threats", "trending-threats" in names))
+
+
+def test_get_prompt(base_url):
+    """Test prompt retrieval with argument substitution."""
+    print("\n=== GET PROMPT ===")
+
+    # investigate-cve
+    result = _send("prompts/get", {"name": "investigate-cve", "arguments": {"cve_id": "CVE-2024-3400"}}, base_url)
+    msgs = result.get("messages", []) if result else []
+    text = msgs[0]["content"]["text"] if msgs else ""
+    check("prompt: investigate-cve", text, None,
+          ("has CVE", "CVE-2024-3400" in text),
+          ("has workflow", "get_vulnerability" in text),
+          ("has nuclei step", "get_nuclei_templates" in text))
+
+    # audit-stack
+    result = _send("prompts/get", {"name": "audit-stack", "arguments": {"technologies": "nginx, postgresql"}}, base_url)
+    msgs = result.get("messages", []) if result else []
+    text = msgs[0]["content"]["text"] if msgs else ""
+    check("prompt: audit-stack", text, None,
+          ("has techs", "nginx, postgresql" in text),
+          ("has audit_stack call", "audit_stack" in text))
+
+    # pentest-finding with optional args
+    result = _send("prompts/get", {"name": "pentest-finding", "arguments": {
+        "cve_id": "CVE-2024-3400", "target": "fw.example.com", "notes": "Confirmed RCE"
+    }}, base_url)
+    msgs = result.get("messages", []) if result else []
+    text = msgs[0]["content"]["text"] if msgs else ""
+    check("prompt: pentest-finding", text, None,
+          ("has CVE", "CVE-2024-3400" in text),
+          ("has target", "fw.example.com" in text),
+          ("has notes", "Confirmed RCE" in text))
+
+    # threat-landscape
+    result = _send("prompts/get", {"name": "threat-landscape", "arguments": {"vendor": "fortinet"}}, base_url)
+    msgs = result.get("messages", []) if result else []
+    text = msgs[0]["content"]["text"] if msgs else ""
+    check("prompt: threat-landscape", text, None,
+          ("has vendor", "fortinet" in text),
+          ("has list_products", "list_products" in text))
+
+    # exploit-analysis
+    result = _send("prompts/get", {"name": "exploit-analysis", "arguments": {"exploit_id": "12345"}}, base_url)
+    msgs = result.get("messages", []) if result else []
+    text = msgs[0]["content"]["text"] if msgs else ""
+    check("prompt: exploit-analysis", text, None,
+          ("has exploit_id", "12345" in text),
+          ("has safety check", "trojan" in text.lower()))
+
+    # trending-threats with defaults
+    result = _send("prompts/get", {"name": "trending-threats", "arguments": {}}, base_url)
+    msgs = result.get("messages", []) if result else []
+    text = msgs[0]["content"]["text"] if msgs else ""
+    check("prompt: trending-threats (defaults)", text, None,
+          ("has days default", "7 days" in text),
+          ("has exploited focus", "exploited" in text.lower()))
+
+    # trending-threats with custom args
+    result = _send("prompts/get", {"name": "trending-threats", "arguments": {"days": "30", "focus": "ransomware"}}, base_url)
+    msgs = result.get("messages", []) if result else []
+    text = msgs[0]["content"]["text"] if msgs else ""
+    check("prompt: trending-threats (custom)", text, None,
+          ("has 30 days", "30 days" in text),
+          ("has ransomware", "ransomware" in text.lower()))
+
+
 # ─── Main ─────────────────────────────────────────────────────────────────
 
 def main():
@@ -662,6 +745,8 @@ def main():
 
     test_initialize(base_url)
     test_list_tools(base_url)
+    test_list_prompts(base_url)
+    test_get_prompt(base_url)
     test_search_vulnerabilities(base_url)
     test_get_vulnerability(base_url)
     test_get_exploit_code(base_url)
