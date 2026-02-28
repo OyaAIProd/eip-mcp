@@ -5,10 +5,11 @@
   "description": "Real-time CVE, exploit, and vulnerability intelligence for AI assistants (350K+ CVEs, 115K+ PoCs)",
   "websiteUrl": "https://exploit-intel.com",
   "repository": {
-    "type": "git",
-    "url": "https://github.com/exploitintel/eip-mcp"
+    "source": "github",
+    "url": "https://github.com/exploitintel/eip-mcp",
+    "id": "exploitintel/eip-mcp"
   },
-  "version": "0.3.13",
+  "version": "0.3.14",
   "icons": [
     {
       "src": "https://exploit-intel.com/static/brand/mark-cyan.svg",
@@ -47,7 +48,7 @@
     {
       "registryType": "pypi",
       "identifier": "eip-mcp",
-      "version": "0.3.13",
+      "version": "0.3.14",
       "transport": {
         "type": "stdio"
       },
