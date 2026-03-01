@@ -9,7 +9,7 @@
     "url": "https://github.com/exploitintel/eip-mcp",
     "id": "exploitintel/eip-mcp"
   },
-  "version": "0.3.14",
+  "version": "0.3.15",
   "icons": [
     {
       "src": "https://exploit-intel.com/static/brand/mark-cyan.svg",
@@ -48,7 +48,7 @@
     {
       "registryType": "pypi",
       "identifier": "eip-mcp",
-      "version": "0.3.14",
+      "version": "0.3.15",
       "transport": {
         "type": "stdio"
       },
