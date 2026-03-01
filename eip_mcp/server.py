@@ -958,22 +958,29 @@ def _dispatch(name: str, args: dict[str, Any]) -> str:
 # Core tool handlers
 # ---------------------------------------------------------------------------
 
+def _copy_bool_arg(args: dict[str, Any], params: dict[str, Any], key: str) -> None:
+    """Copy tri-state boolean args (`True`/`False`/omitted) into API params."""
+    if key not in args:
+        return
+    value = args[key]
+    if value is None:
+        return
+    if not isinstance(value, bool):
+        raise ValidationError(f"{key} must be a boolean")
+    params[key] = value
+
+
 def _tool_search(args: dict) -> str:
     params: dict[str, Any] = {}
     if "query" in args and args["query"]:
         params["q"] = validators.validate_query(args["query"])
     if "severity" in args and args["severity"]:
         params["severity"] = validators.validate_severity(args["severity"])
-    if args.get("has_exploits"):
-        params["has_exploits"] = True
-    if args.get("is_kev"):
-        params["is_kev"] = True
-    if args.get("any_exploited"):
-        params["any_exploited"] = True
-    if args.get("ransomware"):
-        params["ransomware"] = True
-    if args.get("has_nuclei"):
-        params["has_nuclei"] = True
+    _copy_bool_arg(args, params, "has_exploits")
+    _copy_bool_arg(args, params, "is_kev")
+    _copy_bool_arg(args, params, "any_exploited")
+    _copy_bool_arg(args, params, "ransomware")
+    _copy_bool_arg(args, params, "has_nuclei")
     if "vendor" in args and args["vendor"]:
         params["vendor"] = validators.validate_vendor(args["vendor"])
     if "product" in args and args["product"]:
