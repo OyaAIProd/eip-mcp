@@ -466,7 +466,9 @@ TOOLS = [
             "exploitation probability. Use this when a user describes their "
             "infrastructure and wants to know what to patch first. "
             "Example: technologies='nginx, postgresql, node.js' returns a risk-sorted "
-            "list of exploitable CVEs grouped by technology."
+            "list of exploitable CVEs grouped by technology. "
+            "Rate-limit cost: each technology requires up to 2 API calls; "
+            "5 technologies counts as up to 10 calls toward your rate limit."
         ),
         inputSchema={
             "type": "object",
@@ -1033,7 +1035,8 @@ def _tool_get_code(args: dict) -> str:
         if not files:
             try:
                 meta = api_client.get_exploit_analysis(exploit_id)
-            except api_client.APIError:
+            except api_client.APIError as exc:
+                logger.warning("get_exploit_code: analysis fetch failed for %r: %s", exploit_id, exc)
                 meta = {}
             source = (meta.get("source") or "").lower()
             source_url = meta.get("source_url")
@@ -1222,8 +1225,9 @@ def _tool_audit_stack(args: dict) -> str:
             # Strategy 2: full-text search (catches natural names like "apache httpd")
             data = api_client.search_vulns({**base_params, "q": tech})
             results[tech] = data
-        except api_client.APIError:
-            results[tech] = {"total": 0, "items": []}
+        except api_client.APIError as exc:
+            logger.warning("audit_stack: lookup failed for %r: %s", tech, exc)
+            results[tech] = {"total": 0, "items": [], "lookup_failed": True}
     return formatters.format_stack_audit(results)
 
 
@@ -1389,11 +1393,15 @@ def _run_http_server(
         async with session_manager.run():
             logger.warning(
                 "eip-mcp v%s  transport=streamable-http  "
-                "endpoint=http://%s:%d/mcp  mode=%s",
+                "endpoint=http://%s:%d/mcp  mode=%s  "
+                "rate_limit=%s calls/%ss  max_concurrency=%s",
                 __version__,
                 host,
                 port,
                 "stateless" if stateless else "stateful",
+                _MAX_CALLS if _MAX_CALLS > 0 else "disabled",
+                _CALL_PERIOD_S,
+                _MAX_CONCURRENCY if _MAX_CONCURRENCY > 0 else "disabled",
             )
             yield
 

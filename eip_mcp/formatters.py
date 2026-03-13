@@ -691,7 +691,10 @@ def format_stack_audit(results: dict[str, dict]) -> str:
         lines.append(f"--- {tech.upper()} ({total} exploitable CVEs) ---")
 
         if not items:
-            lines.append("  No exploitable vulnerabilities found.")
+            if data.get("lookup_failed"):
+                lines.append("  WARNING: Lookup failed for this technology — results may be incomplete.")
+            else:
+                lines.append("  No exploitable vulnerabilities found.")
             lines.append("")
             continue
 
