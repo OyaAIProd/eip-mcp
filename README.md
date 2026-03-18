@@ -13,7 +13,9 @@ Part of the same project family:
 - [`eip-search`](https://github.com/exploitintel/eip-search) — terminal client
 - [`eip-mcp`](https://github.com/exploitintel/eip-mcp) — MCP server for AI assistants
 
-## Highlights
+## Overview
+
+### Highlights
 
 - Give AI assistants real-time vulnerability and exploit intelligence
 - Query CVEs with rich filters and ranked exploit context
@@ -22,7 +24,7 @@ Part of the same project family:
 - Every exploit includes a clickable source URL (GitHub, ExploitDB, Metasploit)
 - Nuclei templates include description, impact, and remediation text
 
-## What This Enables
+### What This Enables
 
 With this MCP server, your AI assistant can:
 
@@ -39,29 +41,7 @@ With this MCP server, your AI assistant can:
 - Retrieve exploit source code for analysis
 - See MITRE ATT&CK techniques and deception indicators for trojans
 
-## Tools (17)
-
-| Tool | Description |
-|---|---|
-| `search_vulnerabilities` | Search CVEs with full-text `query` and filters: severity, vendor, product, ecosystem, CWE, CVSS/EPSS thresholds, KEV, Nuclei, year, date range. **Start here for product research.** |
-| `get_vulnerability` | Full intelligence brief for a CVE or EIP-ID. **Includes ranked exploits** (AI analysis, MITRE techniques, source URLs), products, Nuclei templates (with description/impact/remediation), references. |
-| `search_exploits` | Browse exploits with **structured filters only** (no free-text query): source, language, LLM classification, author, stars, CVE, vendor, product, attack_type, complexity, reliability, requires_auth. |
-| `get_exploit_code` | Retrieve exploit source code by platform ID (auto-selects main file) |
-| `get_exploit_analysis` | Full AI analysis for a single exploit: classification, attack type, complexity, reliability, MITRE ATT&CK, summary, and trojan/deception indicators |
-| `get_nuclei_templates` | Nuclei scanner templates with description, impact, remediation, and Shodan/FOFA/Google dork queries |
-| `list_authors` | Top exploit researchers ranked by exploit count |
-| `get_author` | Author profile with all their exploits and CVE context |
-| `list_cwes` | CWE categories ranked by vulnerability count |
-| `get_cwe` | CWE detail with description, exploit likelihood, parent hierarchy |
-| `list_vendors` | Software vendors ranked by vulnerability count |
-| `list_products` | Discover exact product names for a vendor (CPE name lookup with vuln counts) |
-| `lookup_alt_id` | Resolve alternate IDs (EDB-XXXXX, GHSA-XXXXX) to their CVE |
-| `audit_stack` | Audit a tech stack for critical/high severity CVEs with exploits, sorted by EPSS risk |
-| `generate_finding` | Generate a Markdown pentest report finding — all sections present with N/A when data is absent |
-| `get_platform_stats` | Platform-wide counts and data freshness |
-| `check_health` | API health and ingestion source timestamps |
-
-## Installation
+## Setup
 
 ### Requirements
 
@@ -138,9 +118,11 @@ source .venv/bin/activate      # Linux/macOS
 pip install -e .
 ```
 
-## Connecting to Your AI Client
+## Usage
 
-### Cursor IDE
+### Connecting to Your AI Client
+
+#### Cursor IDE
 
 Add to `.cursor/mcp.json` in your workspace (or globally at `~/.cursor/mcp.json`):
 
@@ -174,7 +156,7 @@ Add to `.cursor/mcp.json` in your workspace (or globally at `~/.cursor/mcp.json`
 
 > **Note**: When using a virtual environment, use the absolute path to the `eip-mcp` binary inside it. On macOS/Linux: `~/.venvs/eip-mcp/bin/eip-mcp`. On Windows: `%USERPROFILE%\.venvs\eip-mcp\Scripts\eip-mcp.exe`.
 
-### Claude Desktop
+#### Claude Desktop
 
 **macOS** — add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 
@@ -206,13 +188,13 @@ Add to `.cursor/mcp.json` in your workspace (or globally at `~/.cursor/mcp.json`
 
 > If your AI client can't find `eip-mcp`, use the full path to the binary (see virtual environment note above).
 
-### Verify
+#### Verify
 
 After restarting your AI client, you should see 17 tools available. Try asking:
 
 > "Show me all trojan exploits"
 
-### Troubleshooting
+#### Troubleshooting
 
 | Problem | Solution |
 |---|---|
@@ -222,17 +204,17 @@ After restarting your AI client, you should see 17 tools available. Try asking:
 | Connection timeout errors | Check that you can reach `https://exploit-intel.com` from your machine |
 | 0 tools showing | Restart Cursor/Claude Desktop after editing the MCP config |
 
-## Demo
+### Demo
 
 [![asciicast](https://asciinema.org/a/hSVPAlO9qNqQIxug.svg)](https://asciinema.org/a/hSVPAlO9qNqQIxug)
 
-## What Questions Can You Ask?
+### What Questions Can You Ask?
 
 Below are real questions tested against the live platform, with actual output.
 
 ---
 
-### "Show me all the backdoored/trojan exploits"
+#### "Show me all the backdoored/trojan exploits"
 
 Uses `search_exploits` with `llm_classification=trojan`:
 
@@ -256,7 +238,7 @@ Found 38 exploits (page 1/13):
 
 ---
 
-### "Find all reliable RCE exploits"
+#### "Find all reliable RCE exploits"
 
 Uses `search_exploits` with `attack_type=RCE, reliability=reliable, sort=stars_desc`:
 
@@ -284,7 +266,7 @@ Found 24,204 exploits (page 1/4841):
 
 ---
 
-### "Show me trivial SQL injection exploits that don't require auth"
+#### "Show me trivial SQL injection exploits that don't require auth"
 
 Uses `search_exploits` with `attack_type=SQLi, complexity=trivial, requires_auth=false`:
 
@@ -303,7 +285,7 @@ Found 6,979 exploits (page 1/1396):
 
 ---
 
-### "Give me all exploits for CVE-2024-3400"
+#### "Give me all exploits for CVE-2024-3400"
 
 Uses `search_exploits` with `cve=CVE-2024-3400, sort=stars_desc`:
 
@@ -330,7 +312,7 @@ Found 43 exploits (page 1/9):
 
 ---
 
-### "How many Mitel exploits are there?"
+#### "How many Mitel exploits are there?"
 
 Uses `search_exploits` with `vendor=mitel, has_code=true`:
 
@@ -355,7 +337,7 @@ Found 100 exploits (page 1/34):
 
 ---
 
-### "Who are the top exploit authors?"
+#### "Who are the top exploit authors?"
 
 Uses `list_authors`:
 
@@ -371,7 +353,7 @@ Exploit Authors (40,931 total):
 
 ---
 
-### "Show me all exploits by Chocapikk"
+#### "Show me all exploits by Chocapikk"
 
 Uses `get_author` with `author_name=Chocapikk`:
 
@@ -393,7 +375,7 @@ Exploits:
 
 ---
 
-### "What are the most common vulnerability types?"
+#### "What are the most common vulnerability types?"
 
 Uses `list_cwes`:
 
@@ -415,7 +397,7 @@ CWE Categories (200 with vulnerabilities):
 
 ---
 
-### "Tell me about SQL Injection (CWE-89)"
+#### "Tell me about SQL Injection (CWE-89)"
 
 Uses `get_cwe` with `cwe_id=CWE-89`:
 
@@ -435,7 +417,7 @@ is sent to a downstream component...
 
 ---
 
-### "Which vendors have the most vulnerabilities?"
+#### "Which vendors have the most vulnerabilities?"
 
 Uses `list_vendors`:
 
@@ -457,7 +439,7 @@ Top Vendors (200 total):
 
 ---
 
-### "What critical Fortinet vulns are being actively exploited?"
+#### "What critical Fortinet vulns are being actively exploited?"
 
 Uses `search_vulnerabilities` with `vendor=fortinet, severity=critical, is_kev=true, sort=epss_desc`:
 
@@ -476,7 +458,7 @@ Found 16 vulnerabilities (page 1/6):
 
 ---
 
-### "Tell me about CVE-2019-0708 (BlueKeep)"
+#### "Tell me about CVE-2019-0708 (BlueKeep)"
 
 Uses `get_vulnerability` with `cve_id=CVE-2019-0708`:
 
@@ -519,7 +501,7 @@ Every exploit now shows AI analysis: attack type, complexity, reliability, targe
 
 ---
 
-### "Audit our stack: nginx, postgresql, redis"
+#### "Audit our stack: nginx, postgresql, redis"
 
 Uses `audit_stack` with `technologies=nginx, postgresql, redis`:
 
@@ -555,7 +537,7 @@ Total: 30 findings shown across 3 technologies
 
 ---
 
-### "Get me the Nuclei dorks for TeamCity"
+#### "Get me the Nuclei dorks for TeamCity"
 
 Uses `get_nuclei_templates` with `cve_id=CVE-2024-27198`:
 
@@ -576,7 +558,7 @@ NUCLEI TEMPLATES (1):
 
 ---
 
-### "Write a pentest finding for CVE-2024-3400"
+#### "Write a pentest finding for CVE-2024-3400"
 
 Uses `generate_finding` with `cve_id=CVE-2024-3400, target=fw.corp.example.com, notes=Confirmed RCE via GlobalProtect`:
 
@@ -606,7 +588,7 @@ Confirmed RCE via GlobalProtect
 
 ---
 
-### "List all Metasploit modules"
+#### "List all Metasploit modules"
 
 Uses `search_exploits` with `source=metasploit`:
 
@@ -625,13 +607,35 @@ Found 2,993 exploits (page 1/599):
 
 ~3,000 Metasploit modules indexed.
 
----
+## Architecture
 
-## Security Model
+### Tools (17)
+
+| Tool | Description |
+|---|---|
+| `search_vulnerabilities` | Search CVEs with full-text `query` and filters: severity, vendor, product, ecosystem, CWE, CVSS/EPSS thresholds, KEV, Nuclei, year, date range. **Start here for product research.** |
+| `get_vulnerability` | Full intelligence brief for a CVE or EIP-ID. **Includes ranked exploits** (AI analysis, MITRE techniques, source URLs), products, Nuclei templates (with description/impact/remediation), references. |
+| `search_exploits` | Browse exploits with **structured filters only** (no free-text query): source, language, LLM classification, author, stars, CVE, vendor, product, attack_type, complexity, reliability, requires_auth. |
+| `get_exploit_code` | Retrieve exploit source code by platform ID (auto-selects main file) |
+| `get_exploit_analysis` | Full AI analysis for a single exploit: classification, attack type, complexity, reliability, MITRE ATT&CK, summary, and trojan/deception indicators |
+| `get_nuclei_templates` | Nuclei scanner templates with description, impact, remediation, and Shodan/FOFA/Google dork queries |
+| `list_authors` | Top exploit researchers ranked by exploit count |
+| `get_author` | Author profile with all their exploits and CVE context |
+| `list_cwes` | CWE categories ranked by vulnerability count |
+| `get_cwe` | CWE detail with description, exploit likelihood, parent hierarchy |
+| `list_vendors` | Software vendors ranked by vulnerability count |
+| `list_products` | Discover exact product names for a vendor (CPE name lookup with vuln counts) |
+| `lookup_alt_id` | Resolve alternate IDs (EDB-XXXXX, GHSA-XXXXX) to their CVE |
+| `audit_stack` | Audit a tech stack for critical/high severity CVEs with exploits, sorted by EPSS risk |
+| `generate_finding` | Generate a Markdown pentest report finding — all sections present with N/A when data is absent |
+| `get_platform_stats` | Platform-wide counts and data freshness |
+| `check_health` | API health and ingestion source timestamps |
+
+### Security Model
 
 This MCP server runs locally and proxies requests to the public EIP API over HTTPS.
 
-### Input Validation
+#### Input Validation
 
 Every parameter passes through strict validation:
 
@@ -643,21 +647,29 @@ Every parameter passes through strict validation:
 - **File paths**: `..`, absolute paths, null bytes all blocked
 - **Technology names**: Alphanumeric + dots/hyphens/spaces, max 5 items
 
-### Response Safety
+#### Response Safety
 
 - Exploit code capped at 50KB
 - All responses are plain text (no executable content)
 - Error messages are generic (no internal API leakage)
 - Trojan exploits are explicitly flagged
 
-### Network Safety
+#### Network Safety
 
 - API base URL hardcoded to `https://exploit-intel.com`
 - TLS verification enabled
 - 30-second timeout on all calls
 - Optional API key via `EIP_API_KEY` environment variable
 
-## API Key (Optional)
+### Dependencies
+
+- `mcp>=1.23.0` — Official MCP Python SDK
+- `httpx>=0.27.0` — HTTP client
+- Python 3.10+
+
+## Deploy
+
+### API Key (Optional)
 
 For higher rate limits, set an API key in the MCP config:
 
@@ -677,11 +689,24 @@ For higher rate limits, set an API key in the MCP config:
 
 No API key is required. The public API allows 60 requests/minute.
 
-## Dependencies
+### Distribution
 
-- `mcp>=1.23.0` — Official MCP Python SDK
-- `httpx>=0.27.0` — HTTP client
-- Python 3.10+
+- **PyPI** — `pip install eip-mcp` / `pipx install eip-mcp`
+- **APT repo** — `repo.exploit-intel.com` (Kali/Debian/Ubuntu native packages)
+- **Remote MCP** — `https://mcp.exploit-intel.com/mcp` (Streamable HTTP; no local install needed)
+
+### Git Workflow
+
+**Never push directly to `main`.** All changes go through a branch and PR.
+
+```bash
+git checkout -b <branch-name>
+# make changes
+git push origin <branch-name>
+gh pr create
+```
+
+PRs require review before merge.
 
 ## License
 
