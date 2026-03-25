@@ -8,7 +8,6 @@ Run: python3 test_mcp_tools.py [--base-url http://host:port/mcp/]
 import json
 import sys
 import time
-import requests
 import argparse
 import re
 
@@ -38,6 +37,8 @@ def _next_id():
 
 def _send(method, params=None, base_url=DEFAULT_BASE_URL):
     """Send a JSON-RPC request and parse the SSE response."""
+    import requests
+
     global _session_id
     payload = {
         "jsonrpc": "2.0",

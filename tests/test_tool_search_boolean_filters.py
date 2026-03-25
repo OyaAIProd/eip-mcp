@@ -74,3 +74,33 @@ def test_tool_search_forwards_true_booleans(monkeypatch: pytest.MonkeyPatch) -> 
 def test_tool_search_rejects_non_boolean_filter_value() -> None:
     with pytest.raises(ValidationError, match="has_exploits must be a boolean"):
         _tool_search({"query": "apache", "has_exploits": "false"})
+
+
+def test_tool_search_normalizes_server_sort_aliases(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured = _patch_search(monkeypatch)
+
+    result = _tool_search(
+        {
+            "query": "apache",
+            "sort": "published_newest",
+            "per_page": 5,
+        }
+    )
+
+    assert result == "OK"
+    assert captured["sort"] == "newest"
+
+
+def test_tool_search_accepts_new_server_sort_modes(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured = _patch_search(monkeypatch)
+
+    result = _tool_search(
+        {
+            "query": "apache",
+            "sort": "signal_newest",
+            "per_page": 5,
+        }
+    )
+
+    assert result == "OK"
+    assert captured["sort"] == "signal_newest"

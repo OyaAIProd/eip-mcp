@@ -129,6 +129,38 @@ def _rank_exploit(e: dict) -> float:
     return base + _LLM_MOD.get(llm, 0) + (25 if e.get("has_code") else 0) + (50 if verified else 0)
 
 
+def _risk_verdict(exploit: dict) -> str | None:
+    """Prefer the newer standalone backdoor verdict when present."""
+    return exploit.get("llm_backdoor_verdict") or exploit.get("llm_classification")
+
+
+def _compact_risk_label(exploit: dict) -> str:
+    """Build a compact display label for exploit risk signals."""
+    primary = exploit.get("llm_classification")
+    backdoor = exploit.get("llm_backdoor_verdict")
+    if backdoor and primary and backdoor != primary:
+        return f"{primary} | backdoor:{backdoor}"
+    return backdoor or primary or ""
+
+
+def _vuln_signal_tags(item: dict) -> str:
+    """Surface exploitation and fixture signals added by newer API schemas."""
+    tags: list[str] = []
+    if item.get("is_test"):
+        tags.append("TEST")
+    if item.get("is_kev"):
+        tags.append("KEV")
+    if item.get("is_vulncheck_kev") and not item.get("is_kev"):
+        tags.append("EXPLOITED")
+    if item.get("is_exploited_wild"):
+        tags.append("WILD")
+    if item.get("ransomware_use") == "Known":
+        tags.append("RANSOMWARE")
+    if item.get("has_nuclei_template"):
+        tags.append("NUCLEI")
+    return "".join(f" [{tag}]" for tag in tags)
+
+
 # ---------------------------------------------------------------------------
 # Search results
 # ---------------------------------------------------------------------------
@@ -153,14 +185,11 @@ def format_search_results(data: dict) -> str:
         epss = v.get("epss_score")
         epss_str = f"{epss*100:.1f}%" if epss is not None else "--"
         exploits = v.get("exploit_count", 0)
-        kev = " [KEV]" if v.get("is_kev") else ""
-        exploited = " [EXPLOITED]" if v.get("is_vulncheck_kev") and not v.get("is_kev") else ""
-        ransomware = " [RANSOMWARE]" if v.get("ransomware_use") == "Known" else ""
-        nuclei = " [NUCLEI]" if v.get("has_nuclei_template") else ""
+        tags = _vuln_signal_tags(v)
         title = v.get("title") or "No title"
 
         lines.append(f"  {cve}  {sev}  CVSS:{cvss_str}  EPSS:{epss_str}  "
-                      f"Exploits:{exploits}{kev}{exploited}{ransomware}{nuclei}")
+                      f"Exploits:{exploits}{tags}")
         lines.append(f"    {title}")
         lines.append("")
 
@@ -194,12 +223,17 @@ def format_vuln_detail(data: dict) -> str:
     cwes = data.get("cwe_ids") or []
     attack_vec = data.get("attack_vector") or ""
     vuln_type = data.get("vuln_type") or ""
+    is_test = data.get("is_test", False)
 
     tags = f"  [{sev}]"
+    if is_test:
+        tags += "  [TEST]"
     if is_kev:
         tags += "  [KEV]"
     if is_vckev and not is_kev:
         tags += "  [EXPLOITED]"
+    if is_wild:
+        tags += "  [WILD]"
     if ransomware == "Known":
         tags += "  [RANSOMWARE]"
 
@@ -305,7 +339,7 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
     suspicious = []
 
     for e in exploits:
-        llm = e.get("llm_classification")
+        llm = _risk_verdict(e)
         if llm in ("trojan", "suspicious"):
             suspicious.append(e)
         elif e.get("source") == "metasploit":
@@ -351,7 +385,7 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
             star_str = f"★{stars}" if stars is not None else ""
             src = e.get("source", "")
             lang = e.get("language") or ""
-            llm = e.get("llm_classification") or ""
+            llm = _compact_risk_label(e)
             name = e.get("source_id") or f"exploit-{eid}"
             lines.append(f"    - [id={eid}] {star_str:>6}  {src:<11} {name}  [{lang}] {llm}")
             if e.get("source_url"):
@@ -365,7 +399,7 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
         for e in suspicious:
             eid = e.get("id", "?")
             name = e.get("source_id") or f"exploit-{eid}"
-            llm = (e.get("llm_classification") or "").upper()
+            llm = (_risk_verdict(e) or "").upper()
             lines.append(f"    - [id={eid}] WARNING: {name}  [{llm}] — flagged by AI analysis")
             _append_trojan_detail(lines, e, indent=6)
 
@@ -406,7 +440,7 @@ def _append_analysis_summary(lines: list[str], exploit: dict, *, indent: int = 6
 
 def _append_trojan_detail(lines: list[str], exploit: dict, *, indent: int = 6) -> None:
     """Append detailed trojan analysis including deception indicators."""
-    analysis = exploit.get("llm_analysis")
+    analysis = exploit.get("llm_backdoor_review") or exploit.get("llm_analysis")
     if not analysis:
         return
     pad = " " * indent
@@ -492,6 +526,9 @@ def format_exploit_analysis(data: dict) -> str:
     cvss_str = f"CVSS:{cvss:.1f}" if cvss is not None else ""
     cls = data.get("llm_classification") or "unknown"
     analysis = data.get("llm_analysis")
+    backdoor_verdict = data.get("llm_backdoor_verdict")
+    backdoor_review = data.get("llm_backdoor_review") or {}
+    backdoor_reviewed_at = data.get("llm_backdoor_reviewed_at")
 
     lines = [
         f"{'='*60}",
@@ -531,6 +568,35 @@ def format_exploit_analysis(data: dict) -> str:
     elif cls == "suspicious":
         lines.append("** CAUTION: This exploit has been flagged as SUSPICIOUS. **")
     lines.append("")
+
+    if backdoor_verdict:
+        lines.append(f"BACKDOOR REVIEW: {backdoor_verdict.upper().replace('_', ' ')}")
+        if backdoor_verdict in ("trojan", "suspicious"):
+            lines.append("*** BACKDOOR WARNING: Standalone review found elevated operator risk. ***")
+        if backdoor_reviewed_at:
+            lines.append(f"Reviewed: {(backdoor_reviewed_at or '')[:19].replace('T', ' ')}")
+        if backdoor_review.get("operator_risk"):
+            lines.append(f"Operator Risk: {backdoor_review['operator_risk']}")
+        if backdoor_review.get("confidence") is not None:
+            lines.append(f"Review Confidence: {backdoor_review['confidence']:.0%}")
+        if backdoor_review.get("summary"):
+            lines.append(f"Summary: {_truncate(backdoor_review['summary'], 300)}")
+        indicators = backdoor_review.get("deception_indicators") or []
+        if indicators:
+            lines.append("Deception Indicators:")
+            for indicator in indicators[:5]:
+                lines.append(f"  - {indicator}")
+        iocs = backdoor_review.get("iocs") or []
+        if iocs:
+            lines.append("IOCs:")
+            for ioc in iocs[:5]:
+                lines.append(f"  - {ioc}")
+        evidence = backdoor_review.get("evidence_snippets") or []
+        if evidence:
+            lines.append("Evidence:")
+            for snippet in evidence[:3]:
+                lines.append(f"  - {_truncate(str(snippet), 200)}")
+        lines.append("")
 
     if not analysis:
         lines.append("No detailed LLM analysis available for this exploit.")
@@ -705,13 +771,11 @@ def format_stack_audit(results: dict[str, dict]) -> str:
             cvss_str = f"{cvss:.1f}" if cvss is not None else "--"
             epss = v.get("epss_score")
             epss_str = f"{epss*100:.1f}%" if epss is not None else "--"
-            kev = " [KEV]" if v.get("is_kev") else ""
-            exploited = " [EXPLOITED]" if v.get("is_vulncheck_kev") and not v.get("is_kev") else ""
-            ransomware_tag = " [RANSOMWARE]" if v.get("ransomware_use") == "Known" else ""
+            tags = _vuln_signal_tags(v)
             exploits = v.get("exploit_count", 0)
             title = v.get("title") or "No title"
             lines.append(f"  {cve}  {sev}  CVSS:{cvss_str}  EPSS:{epss_str}  "
-                          f"Exploits:{exploits}{kev}{exploited}{ransomware_tag}")
+                          f"Exploits:{exploits}{tags}")
             lines.append(f"    {title}")
             total_findings += 1
 
@@ -861,7 +925,7 @@ def format_exploit_search(data: dict) -> str:
         star_str = f"★{stars}" if stars is not None else ""
         src = e.get("source", "?")
         lang = e.get("language") or ""
-        llm = e.get("llm_classification") or ""
+        llm = _compact_risk_label(e)
         name = e.get("source_id") or f"exploit-{eid}"
         cve = e.get("cve_id") or "no-CVE"
         sev = (e.get("severity_label") or "?").upper()
@@ -888,7 +952,7 @@ def format_exploit_search(data: dict) -> str:
             if parts:
                 lines.append(f"         AI: {' | '.join(parts)}")
             # For trojans, show deception detail
-            if llm in ("trojan", "suspicious"):
+            if _risk_verdict(e) in ("trojan", "suspicious"):
                 indicators = analysis.get("deception_indicators")
                 if indicators:
                     for ind in indicators[:2]:

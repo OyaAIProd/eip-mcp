@@ -6,8 +6,11 @@ require = $(if $(shell command -v $(1) 2>/dev/null),,$(error "$(1)" not found. $
 # ── Release a new version ────────────────────────────────────────────────────
 #   make release VERSION=0.2.0
 #
-# This will: bump version, clean, build PyPI + .debs, upload to PyPI,
-# git commit, tag, push, and create a Codeberg release with .debs attached.
+# Legacy local full-release path. This will: bump version, clean, build
+# PyPI + .debs, upload to PyPI, git commit/tag/push, upload to the APT repo,
+# and create a tea/Codeberg release with .debs attached.
+# Note: because this pushes tag vX.Y.Z, GitHub Actions release.yml will also
+# trigger on that tag push.
 # Requires: pip install build twine, Docker, tea CLI
 
 release:
@@ -59,8 +62,8 @@ endif
 # ── PyPI-only release ───────────────────────────────────────────────────────
 #   make pypi-release VERSION=0.2.0
 #
-# Bumps version, builds, validates, and uploads to PyPI.
-# Does NOT require git push or Codeberg access.
+# Local PyPI-only path. Bumps version, builds, validates, and uploads to PyPI.
+# Does NOT require git push or GitHub release access.
 
 pypi-release:
 ifndef VERSION
@@ -87,9 +90,13 @@ endif
 # ── Tag a release (CI builds + uploads) ──────────────────────────────────────
 #   make tag-release VERSION=0.2.0
 #
-# Bumps version, commits, tags, and pushes. Codeberg webhook triggers
-# Jenkins which builds PyPI packages, .debs, uploads to PyPI, creates
-# the Codeberg release, and updates the APT repo.
+# Recommended release path. Bumps version, commits, tags, and pushes.
+# The pushed tag vX.Y.Z triggers .github/workflows/release.yml, which:
+# - builds wheel + sdist
+# - builds .deb packages across the distro/arch matrix
+# - uploads wheel/sdist to PyPI
+# - creates a GitHub Release
+# - uploads .debs to the APT repo when REPO_* secrets are configured
 
 tag-release:
 ifndef VERSION
@@ -98,7 +105,7 @@ endif
 	@echo "$(VERSION)" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$$' || \
 		(echo "ERROR: VERSION must be semver (e.g. 0.2.0), got: $(VERSION)" && exit 1)
 	@echo ""
-	@echo "==> Tagging eip-mcp $(VERSION) (Jenkins will build and release)"
+	@echo "==> Tagging eip-mcp $(VERSION) (GitHub Actions will build and release)"
 	@echo ""
 	python3 scripts/bump_version.py $(VERSION)
 	git add pyproject.toml eip_mcp/__init__.py server.json
@@ -107,7 +114,7 @@ endif
 	git push
 	git push --tags
 	@echo ""
-	@echo "==> Tag v$(VERSION) pushed — Jenkins will build and release."
+	@echo "==> Tag v$(VERSION) pushed — GitHub Actions will build and release."
 	@echo ""
 
 # ── Build sdist + wheel ───────────────────────────────────────────────────────

@@ -11,7 +11,6 @@ import json
 import sys
 import time
 import statistics
-import requests
 import argparse
 
 # ─── Config ───────────────────────────────────────────────────────────────
@@ -37,6 +36,8 @@ def _next_id():
 
 def _send(method, params=None, base_url=DEFAULT_BASE_URL):
     """Send a JSON-RPC request and parse the SSE response."""
+    import requests
+
     global _session_id
     payload = {
         "jsonrpc": "2.0",

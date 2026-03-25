@@ -7,7 +7,7 @@ Package/command: `eip-mcp`
   <img src="https://exploit-intel.com/static/brand/mark-cyan.svg" width="160" alt="Exploit Intel Platform (EIP)" />
 </p>
 
-An MCP (Model Context Protocol) server that gives AI assistants access to the [Exploit Intelligence Platform](https://exploit-intel.com) — hundreds of thousands of vulnerabilities and exploits from NVD, CISA KEV, VulnCheck KEV, InTheWild.io, ENISA EUVD, OSV.dev, EPSS, ExploitDB, Metasploit, GitHub, and more. Includes ransomware attribution and thousands of exploited-in-the-wild signals.
+An MCP (Model Context Protocol) server that gives AI assistants access to the [Exploit Intelligence Platform](https://exploit-intel.com) — vulnerability and exploit intelligence from NVD, CISA KEV, VulnCheck KEV, InTheWild.io, ENISA EUVD, OSV.dev, EPSS, ExploitDB, Metasploit, GitHub, and more. Supports both stdio and Streamable HTTP transport.
 
 Part of the same project family:
 - [`eip-search`](https://github.com/exploitintel/eip-search) — terminal client
@@ -23,6 +23,7 @@ Part of the same project family:
 - Generate pentest findings directly from CVE data
 - Every exploit includes a clickable source URL (GitHub, ExploitDB, Metasploit)
 - Nuclei templates include description, impact, and remediation text
+- Run over stdio for desktop clients or Streamable HTTP for hosted deployments
 
 ### What This Enables
 
@@ -41,13 +42,56 @@ With this MCP server, your AI assistant can:
 - Retrieve exploit source code for analysis
 - See MITRE ATT&CK techniques and deception indicators for trojans
 
-## Setup
+## Tools (17)
+
+| Tool | Description |
+|---|---|
+| `search_vulnerabilities` | Search CVEs with full-text `query` and filters: severity, vendor, product, ecosystem, CWE, CVSS/EPSS thresholds, KEV, Nuclei, year, date range. **Start here for product research.** |
+| `get_vulnerability` | Full intelligence brief for a CVE or EIP-ID. **Includes ranked exploits** (AI analysis, MITRE techniques, source URLs), products, Nuclei templates (with description/impact/remediation), references. |
+| `search_exploits` | Browse exploits with **structured filters only** (no free-text query): source, language, LLM classification, author, stars, CVE, vendor, product, attack_type, complexity, reliability, requires_auth. |
+| `get_exploit_code` | Retrieve exploit source code by platform ID (auto-selects main file) |
+| `get_exploit_analysis` | Full AI analysis for a single exploit: classification, attack type, complexity, reliability, MITRE ATT&CK, summary, and trojan/deception indicators |
+| `get_nuclei_templates` | Nuclei scanner templates with description, impact, remediation, and Shodan/FOFA/Google dork queries |
+| `list_authors` | Top exploit researchers ranked by exploit count |
+| `get_author` | Author profile with all their exploits and CVE context |
+| `list_cwes` | CWE categories ranked by vulnerability count |
+| `get_cwe` | CWE detail with description, exploit likelihood, parent hierarchy |
+| `list_vendors` | Software vendors ranked by vulnerability count |
+| `list_products` | Discover exact product names for a vendor (CPE name lookup with vuln counts) |
+| `lookup_alt_id` | Resolve alternate IDs (EDB-XXXXX, GHSA-XXXXX) to their CVE |
+| `audit_stack` | Audit a tech stack for critical/high severity CVEs with exploits, sorted by EPSS risk |
+| `generate_finding` | Generate a Markdown pentest report finding — all sections present with N/A when data is absent |
+| `get_platform_stats` | Platform-wide counts and data freshness |
+| `check_health` | API health and ingestion source timestamps |
+
+## Prompts (6)
+
+Built-in MCP prompts are also exported for clients that support prompts/skills:
+
+| Prompt | Description |
+|---|---|
+| `investigate-cve` | Deep-dive workflow for a specific CVE or EIP-ID |
+| `audit-stack` | Prioritized stack audit workflow for up to 5 technologies |
+| `pentest-finding` | Pentest finding workflow with optional target and notes |
+| `threat-landscape` | Vendor/product threat landscape workflow |
+| `exploit-analysis` | Safety-first exploit review workflow |
+| `trending-threats` | Recent threat briefing focused on KEV, ransomware, or in-the-wild exploitation |
+
+## Installation
 
 ### Requirements
 
 - **Python 3.10 or newer** (check with `python3 --version` or `python --version`)
 - **pip** (comes with Python on most systems)
 - An MCP-compatible AI client (Cursor IDE, Claude Desktop, etc.)
+
+Base installation is enough for stdio clients. If you want to run the standalone Streamable HTTP server, install the optional HTTP extra:
+
+```bash
+pip install "eip-mcp[http]"
+# or
+pipx install 'eip-mcp[http]'
+```
 
 ### macOS
 
@@ -116,13 +160,45 @@ python3 -m venv .venv
 source .venv/bin/activate      # Linux/macOS
 # .venv\Scripts\activate       # Windows
 pip install -e .
+
+# Optional: include HTTP transport dependencies
+pip install -e '.[http]'
 ```
 
-## Usage
+## Running the Server Directly
 
-### Connecting to Your AI Client
+### stdio (default)
 
-#### Cursor IDE
+```bash
+eip-mcp
+```
+
+### Streamable HTTP
+
+Install the HTTP extra first, then run:
+
+```bash
+eip-mcp --transport streamable-http
+```
+
+Useful flags:
+
+- `--host 127.0.0.1` and `--port 8080` control the bind address
+- `--stateless` disables session tracking for horizontally scaled deployments
+
+Equivalent environment variables:
+
+- `EIP_MCP_TRANSPORT`
+- `EIP_MCP_HOST`
+- `EIP_MCP_PORT`
+- `EIP_MCP_STATELESS`
+- `EIP_API_KEY` to forward an optional `X-API-Key` header for custom deployments that expect it
+
+If you bind HTTP to `0.0.0.0` or `::`, set `EIP_MCP_ALLOWED_HOSTS` to the hostname or IP your clients will use. For browser-based access, also set `EIP_MCP_ALLOWED_ORIGINS`.
+
+## Connecting to Your AI Client
+
+### Cursor IDE
 
 Add to `.cursor/mcp.json` in your workspace (or globally at `~/.cursor/mcp.json`):
 
@@ -156,7 +232,7 @@ Add to `.cursor/mcp.json` in your workspace (or globally at `~/.cursor/mcp.json`
 
 > **Note**: When using a virtual environment, use the absolute path to the `eip-mcp` binary inside it. On macOS/Linux: `~/.venvs/eip-mcp/bin/eip-mcp`. On Windows: `%USERPROFILE%\.venvs\eip-mcp\Scripts\eip-mcp.exe`.
 
-#### Claude Desktop
+### Claude Desktop
 
 **macOS** — add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
 
@@ -188,19 +264,20 @@ Add to `.cursor/mcp.json` in your workspace (or globally at `~/.cursor/mcp.json`
 
 > If your AI client can't find `eip-mcp`, use the full path to the binary (see virtual environment note above).
 
-#### Verify
+### Verify
 
-After restarting your AI client, you should see 17 tools available. Try asking:
+After restarting your AI client, you should see 17 tools available. In clients that surface prompts, you should also see 6 prompts. Try asking:
 
 > "Show me all trojan exploits"
 
-#### Troubleshooting
+### Troubleshooting
 
 | Problem | Solution |
 |---|---|
 | MCP server not showing up | If using a venv, use the full absolute path to the `eip-mcp` binary |
 | `command not found: eip-mcp` | Make sure your venv is activated, or use `pipx` which manages PATH automatically |
 | `externally-managed-environment` | Use `pipx` or a virtual environment (see install instructions above) |
+| `Streamable HTTP transport requires additional packages` | Install the optional HTTP dependencies with `pip install "eip-mcp[http]"` or `pip install -e '.[http]'` |
 | Connection timeout errors | Check that you can reach `https://exploit-intel.com` from your machine |
 | 0 tools showing | Restart Cursor/Claude Desktop after editing the MCP config |
 
@@ -210,7 +287,7 @@ After restarting your AI client, you should see 17 tools available. Try asking:
 
 ### What Questions Can You Ask?
 
-Below are real questions tested against the live platform, with actual output.
+Below are representative example prompts with sample output from the live platform. Exact counts and rankings will change over time.
 
 ---
 
@@ -659,7 +736,7 @@ Every parameter passes through strict validation:
 - API base URL hardcoded to `https://exploit-intel.com`
 - TLS verification enabled
 - 30-second timeout on all calls
-- Optional API key via `EIP_API_KEY` environment variable
+- Optional `X-API-Key` header forwarding via `EIP_API_KEY` for custom deployments; the public EIP API does not require it
 
 ### Dependencies
 
@@ -667,11 +744,38 @@ Every parameter passes through strict validation:
 - `httpx>=0.27.0` — HTTP client
 - Python 3.10+
 
+## Testing
+
+Run the default regression suite:
+
+```bash
+PYTHONPATH=. pytest tests
+```
+
+Live MCP integration tests are opt-in under `pytest`. Start the HTTP transport first:
+
+```bash
+eip-mcp --transport streamable-http --port 8080
+```
+
+Then run:
+
+```bash
+PYTHONPATH=. pytest tests/test_mcp_tools.py --base-url http://127.0.0.1:8080/mcp/
+```
+
+The script entrypoints still work if you prefer them:
+
+```bash
+python3 tests/test_mcp_tools.py --base-url http://127.0.0.1:8080/mcp/
+python3 tests/test_mcp_timing.py --base-url http://127.0.0.1:8080/mcp/
+```
+
 ## Deploy
 
-### API Key (Optional)
+### Optional `X-API-Key` Forwarding
 
-For higher rate limits, set an API key in the MCP config:
+The public EIP API does not require an API key. If you are routing through your own frontend or deployment that expects `X-API-Key`, `eip-mcp` will forward `EIP_API_KEY` when it is set:
 
 ```json
 {
@@ -687,7 +791,7 @@ For higher rate limits, set an API key in the MCP config:
 }
 ```
 
-No API key is required. The public API allows 60 requests/minute.
+If `EIP_API_KEY` is unset, requests are still sent normally to the public API. Public rate limiting is currently documented as 60 requests/minute.
 
 ### Distribution
 

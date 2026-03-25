@@ -2,26 +2,30 @@
 
 ## Overview
 
-Python MCP server that exposes the Exploit Intelligence Platform to AI assistants via the Model Context Protocol. Installed via pip/pipx as `eip-mcp`; connects to `https://exploit-intel.com` over HTTPS. Ships 17 tools covering vulnerability search, exploit browsing, stack auditing, Nuclei templates, and pentest finding generation.
+Python MCP server that exposes the Exploit Intelligence Platform to AI assistants via the Model Context Protocol. Installed via pip/pipx as `eip-mcp`; connects to `https://exploit-intel.com` over HTTPS. Ships 17 tools and 6 MCP prompts covering vulnerability search, exploit browsing, stack auditing, Nuclei templates, and pentest finding generation.
+
+**MCP Prompts:** `investigate-cve`, `audit-stack`, `pentest-finding`, `threat-landscape`, `exploit-analysis`, `trending-threats` — defined in `server.py` alongside tools.
 
 Supports two transports:
 - **stdio** (default) — used by Cursor, Claude Desktop, and most MCP clients
 - **Streamable HTTP** — for remote/multi-client deployments
 
-**Key Paths**
+### Key Paths
 
 | Path | Purpose |
 |---|---|
-| `eip_mcp/server.py` | MCP server entry point — all 17 tool definitions wired to handlers |
+| `eip_mcp/server.py` | MCP server entry point — all tool + prompt definitions wired to handlers |
 | `eip_mcp/api_client.py` | HTTP client for EIP API — sync, hardcoded base URL, TLS enforced |
 | `eip_mcp/validators.py` | Strict input validation — all tool params validated before API calls |
 | `eip_mcp/formatters.py` | Format API responses into AI-friendly plain text |
 | `eip_mcp/__init__.py` | Package version (`__version__`) |
-| `pyproject.toml` | Project metadata, dependencies, entry point (`eip-mcp` → `server:main`) |
+| `eip_mcp/__main__.py` | `python -m eip_mcp` entry point |
+| `pyproject.toml` | Project metadata, dependencies, entry point (`eip-mcp` → `eip_mcp.server:main`) |
 | `server.json` | MCP registry manifest (LobeHub, MCP Hub) |
 | `tests/` | Integration tests against the live HTTP transport |
 | `packaging/deb/` | Docker-based `.deb` packaging for Kali/Debian/Ubuntu |
 | `scripts/bump_version.py` | Version bump script — updates `pyproject.toml`, `__init__.py`, `server.json` |
+| `.github/workflows/release.yml` | GitHub Actions CI — builds PyPI + .debs, publishes on tag push |
 
 ## Setup
 
@@ -38,9 +42,30 @@ eip-mcp
 eip-mcp --transport streamable-http --port 8080
 ```
 
-Optional: set `EIP_API_KEY` in the environment for higher rate limits.
+### CLI Arguments
 
-## Usage
+| Flag | Default | Purpose |
+|---|---|---|
+| `--transport` | `stdio` | `stdio` or `streamable-http` |
+| `--host` | `127.0.0.1` | Bind address (HTTP transport only) |
+| `--port` | `8080` | Bind port (HTTP transport only) |
+| `--stateless` | `false` | Disable session tracking (for horizontal scaling) |
+| `--version` / `-V` | — | Print version and exit |
+
+### Environment Variables
+
+All CLI flags have `EIP_MCP_` prefixed env var equivalents (`EIP_MCP_TRANSPORT`, `EIP_MCP_HOST`, `EIP_MCP_PORT`, `EIP_MCP_STATELESS`).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `EIP_API_KEY` | none | Forward `X-API-Key` to custom upstreams that expect it |
+| `EIP_MCP_MAX_CALLS` | `60` | Rate limit: max tool calls per window |
+| `EIP_MCP_CALL_PERIOD_SECONDS` | `60.0` | Rate limit: sliding window duration in seconds |
+| `EIP_MCP_MAX_CONCURRENCY` | `4` | Max concurrent tool calls |
+| `EIP_MCP_ALLOWED_HOSTS` | none | DNS-rebinding allowlist for HTTP transport |
+| `EIP_MCP_ALLOWED_ORIGINS` | none | CORS origins for HTTP transport |
+
+## Development Workflow
 
 All changes go through a branch + PR. Never push to main directly.
 
@@ -55,12 +80,14 @@ git push -u origin EXP-<issue-id>
 
 ### Adding a New Tool
 
-1. Add input validation constants/functions in `validators.py`
-2. Add a response formatter in `formatters.py`
-3. Register the tool in `server.py`: add to `list_tools()` handler and add a `call_tool()` branch
-4. Update the tool count in `README.md` (currently "17 tools")
-5. Update `server.json` description if the tool count changes
-6. Add integration test in `tests/test_mcp_tools.py`
+1. Add the API method in `api_client.py` if calling a new endpoint
+2. Add input validation constants/functions in `validators.py`
+3. Add a response formatter in `formatters.py`
+4. Register the tool in `server.py`: add to `list_tools()` handler and add a `call_tool()` branch
+5. Update the `_INSTRUCTIONS` string in `server.py` so AI clients discover the new tool
+6. Update the tool count in `README.md` and in `CLAUDE.md`
+7. Update `server.json` description if the tool count changes
+8. Add or update regression tests; include `tests/test_mcp_tools.py` when the change affects live MCP behavior
 
 ### Changing Validation Rules
 
@@ -68,7 +95,13 @@ git push -u origin EXP-<issue-id>
 
 ### Running Tests
 
-Integration tests run against the live HTTP transport. Start the server first:
+Default regression tests:
+
+```bash
+PYTHONPATH=. pytest tests
+```
+
+Live integration tests run against the HTTP transport and are skipped unless `--base-url` is supplied. Start the server first:
 
 ```bash
 eip-mcp --transport streamable-http --port 8080
@@ -77,12 +110,12 @@ eip-mcp --transport streamable-http --port 8080
 Then in another terminal:
 
 ```bash
-python3 tests/test_mcp_tools.py
-python3 tests/test_tool_search_boolean_filters.py
-python3 tests/test_mcp_timing.py
+PYTHONPATH=. pytest tests/test_mcp_tools.py --base-url http://127.0.0.1:8080/mcp/
+python3 tests/test_mcp_tools.py --base-url http://127.0.0.1:8080/mcp/
+python3 tests/test_mcp_timing.py --base-url http://127.0.0.1:8080/mcp/
 ```
 
-These hit the real EIP API — they require network access and may be rate-limited. Run them before submitting a PR that touches tool definitions or validation.
+Requires network access; may be rate-limited. Run before PRs touching tools or validation.
 
 ## Architecture
 
@@ -91,7 +124,7 @@ AI client (Cursor / Claude Desktop / etc.)
          │
          │  stdio or Streamable HTTP (MCP protocol)
          ▼
-  eip_mcp/server.py        ← 17 MCP tool definitions + rate limiter
+  eip_mcp/server.py        ← tool + prompt definitions, rate limiter
          │
   eip_mcp/validators.py    ← Input validation (regex, enums, bounds)
          │
@@ -106,18 +139,36 @@ All tool handlers in `server.py` follow the same pattern:
 3. Format response via `formatters.py`
 4. Return `TextContent` list
 
-Rate limiting is enforced server-side via a token-bucket in `server.py` (configurable per-minute limit). Exploit code is capped at 50KB. All strings are max 200 chars; null bytes and control characters rejected.
+Rate limiting is enforced server-side via a sliding-window limiter in `server.py` (configurable via `EIP_MCP_MAX_CALLS` / `EIP_MCP_CALL_PERIOD_SECONDS`). Exploit code is capped at 50KB. Query strings are max 200 chars; other strings max 100 chars. Null bytes and control characters are rejected.
 
 ## Deploy
 
-Releases are cut with `make release VERSION=X.Y.Z` or `make tag-release VERSION=X.Y.Z` (Jenkins CI builds the rest). The version is bumped in three files atomically:
+Version is bumped in three files atomically:
 
 ```bash
 python3 scripts/bump_version.py 0.4.0
 # updates pyproject.toml, eip_mcp/__init__.py, server.json
 ```
 
-Distribution channels:
+### Release Workflows
+
+| Command | What it does |
+|---|---|
+| `make tag-release VERSION=X.Y.Z` | Bump, commit, tag, push. **GitHub Actions** builds PyPI + .debs (7 distros x amd64/arm64), publishes to PyPI, creates GitHub Release, uploads to APT repo. **Preferred.** |
+| `make release VERSION=X.Y.Z` | Legacy local release via `tea` CLI (Codeberg). Requires `twine`, Docker, `tea`. Prefer `tag-release`. |
+| `make pypi-release VERSION=X.Y.Z` | PyPI-only: bump, build, validate, upload. No git push, no .debs. |
+
+### .deb Builds
+
+```bash
+make deb                  # build all distros
+make deb DISTRO=kali      # build one distro
+```
+
+Supported distros: `ubuntu-jammy`, `ubuntu-noble`, `ubuntu-plucky`, `ubuntu-questing`, `debian-bookworm`, `debian-trixie`, `kali`. CI builds both amd64 and arm64.
+
+### Distribution Channels
+
 - **PyPI** — `pip install eip-mcp` / `pipx install eip-mcp`
 - **APT repo** — `repo.exploit-intel.com` (Kali/Debian/Ubuntu native packages)
 - **Remote MCP** — `https://mcp.exploit-intel.com/mcp` (Streamable HTTP; no local install needed)
@@ -125,6 +176,11 @@ Distribution channels:
 ## Common Pitfalls
 
 - The `search_exploits` tool has **no free-text query**. Structured filters only (`source`, `language`, `cve`, `vendor`, etc.). Passing `query=` there will fail validation.
+- `search_exploits` **requires at least one real filter** — calling it with only `page`, `per_page`, or `sort` raises `ValidationError`. You cannot browse all exploits without a filter.
+- `search_exploits` sort only accepts `newest` or `stars_desc`. This is different from `search_vulnerabilities` sort which accepts `newest`, `oldest`, `cvss_desc`, `epss_desc`, `relevance`.
 - `search_vulnerabilities` has a free-text `query=` param. Start here for product research.
 - When adding new enum values (sources, attack types), update both `validators.py` **and** the tool description in `server.py` so the AI client sees the correct options.
+- `validate_attack_type` does **case remapping** (`rce` → `RCE`, `sqli` → `SQLi`, etc.) before sending to the API. This is unique among validators — other enum validators do not remap.
+- `validate_language` has **no allowlist** (unlike all other enum validators) because there are too many languages. It only validates string length and format.
 - The HTTP transport requires `pip install eip-mcp[http]` for the optional Starlette/uvicorn deps.
+- `api_client.py` sets `trust_env=False` on the httpx client — `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` environment variables are **silently ignored**. Developers behind corporate proxies will get connection failures with no obvious explanation.

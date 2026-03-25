@@ -15,7 +15,19 @@ import re
 _CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,7}$")
 _EIP_RE = re.compile(r"^EIP-\d{4}-\d{4,7}$")
 _SEVERITIES = frozenset({"critical", "high", "medium", "low"})
-_SORT_OPTIONS = frozenset({"newest", "oldest", "cvss_desc", "epss_desc", "relevance"})
+_VULNERABILITY_SORT_ALIASES = {
+    "newest": "newest",
+    "published_newest": "newest",
+    "oldest": "oldest",
+    "published_oldest": "oldest",
+    "relevance": "relevance",
+    "cvss_desc": "cvss_desc",
+    "epss_desc": "epss_desc",
+    "signal_newest": "signal_newest",
+    "exploit_newest": "exploit_newest",
+    "nuclei_newest": "nuclei_newest",
+}
+_SORT_OPTIONS = frozenset(_VULNERABILITY_SORT_ALIASES)
 _ECOSYSTEMS = frozenset({"npm", "pip", "maven", "go", "crates", "nuget", "rubygems", "composer"})
 _ATTACK_TYPES = frozenset({"rce", "sqli", "xss", "dos", "lpe", "auth_bypass", "info_leak", "deserialization", "other"})
 _COMPLEXITIES = frozenset({"trivial", "simple", "moderate", "complex"})
@@ -197,11 +209,12 @@ def validate_severity(raw: str) -> str:
 def validate_sort(raw: str) -> str:
     """Validate sort option."""
     cleaned = clean_string(raw).lower()
-    if cleaned not in _SORT_OPTIONS:
+    canonical = _VULNERABILITY_SORT_ALIASES.get(cleaned)
+    if canonical is None:
         raise ValidationError(
             f"Invalid sort: '{raw}'. Must be one of: {', '.join(sorted(_SORT_OPTIONS))}"
         )
-    return cleaned
+    return canonical
 
 
 def validate_ecosystem(raw: str) -> str:

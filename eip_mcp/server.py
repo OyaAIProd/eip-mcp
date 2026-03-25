@@ -194,6 +194,9 @@ TOOLS = [
             "InTheWild.io exploitation signals, and ransomware attribution. "
             "Supports full-text search, severity/vendor/product/ecosystem/CWE filters, "
             "CVSS/EPSS thresholds, plus any_exploited and ransomware filters. "
+            "When sort is omitted, the API may automatically prefer newest "
+            "exploitation, exploit, or nuclei-template activity based on the filters "
+            "you set. "
             "Examples: query='apache httpd' with has_exploits=true; "
             "vendor='fortinet' with severity='critical' and is_kev=true sorted by epss_desc; "
             "any_exploited=true with ransomware=true for ransomware-linked CVEs; "
@@ -218,7 +221,22 @@ TOOLS = [
                 "year": {"type": "integer", "description": "Filter by CVE year (e.g. 2024)"},
                 "date_from": {"type": "string", "description": "Start date for CVE publication (YYYY-MM-DD)"},
                 "date_to": {"type": "string", "description": "End date for CVE publication (YYYY-MM-DD)"},
-                "sort": {"type": "string", "enum": ["newest", "oldest", "cvss_desc", "epss_desc", "relevance"], "description": "Sort order (default: newest)"},
+                "sort": {
+                    "type": "string",
+                    "enum": [
+                        "newest",
+                        "published_newest",
+                        "oldest",
+                        "published_oldest",
+                        "cvss_desc",
+                        "epss_desc",
+                        "relevance",
+                        "signal_newest",
+                        "exploit_newest",
+                        "nuclei_newest",
+                    ],
+                    "description": "Sort order. Aliases are normalized to the current server schema.",
+                },
                 "page": {"type": "integer", "description": "Page number (default: 1)"},
                 "per_page": {"type": "integer", "description": "Results per page (1-25, default: 10)"},
             },
@@ -274,7 +292,8 @@ TOOLS = [
             "Returns classification (working_poc, trojan, suspicious, scanner, stub, writeup), "
             "attack type, complexity, reliability, confidence score, authentication requirements, "
             "target software, a summary of what the exploit does, prerequisites, "
-            "MITRE ATT&CK techniques, and deception indicators for trojans. "
+            "MITRE ATT&CK techniques, deception indicators for trojans, and the "
+            "standalone backdoor-review verdict with operator-risk notes when available. "
             "Use this to check if an exploit is safe before reviewing its code. "
             "Example: exploit_id=61514 returns a TROJAN warning with deception indicators."
         ),
@@ -1251,6 +1270,7 @@ def _pick_main_file(files: list[dict]) -> str | None:
     """Auto-select the most relevant exploit file."""
     code_exts = {".py", ".rb", ".go", ".c", ".cpp", ".java", ".js", ".pl", ".php", ".sh", ".ps1"}
     code_files = [f for f in files if any(f["path"].endswith(ext) for ext in code_exts)]
+    readable_files = [f for f in files if (f.get("type") or "").lower() != "image"]
 
     for pattern in ("exploit", "poc", "main", "scan", "vuln", "rce"):
         for f in code_files:
@@ -1260,11 +1280,14 @@ def _pick_main_file(files: list[dict]) -> str | None:
     if code_files:
         return max(code_files, key=lambda f: f.get("size", 0))["path"]
 
-    non_readme = [f for f in files if "readme" not in f["path"].lower()]
+    non_readme = [f for f in readable_files if "readme" not in f["path"].lower()]
     if non_readme:
         return max(non_readme, key=lambda f: f.get("size", 0))["path"]
 
-    return files[0]["path"] if files else None
+    if readable_files:
+        return max(readable_files, key=lambda f: f.get("size", 0))["path"]
+
+    return None
 
 
 # ---------------------------------------------------------------------------

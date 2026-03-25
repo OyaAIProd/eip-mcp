@@ -98,6 +98,13 @@ def _handle(resp: httpx.Response) -> dict[str, Any]:
         raise APIError(resp.status_code, "Invalid JSON response from API")
 
 
+def _redirect_params(next_url: str, params: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Preserve original query params unless the redirect target already has its own query."""
+    if not params:
+        return None
+    return None if urlparse(next_url).query else params
+
+
 def _request_json(path: str, *, params: dict[str, Any] | None = None) -> dict[str, Any]:
     """Perform a GET request and return decoded JSON.
 
@@ -121,7 +128,7 @@ def _request_json(path: str, *, params: dict[str, Any] | None = None) -> dict[st
                     raise APIError(resp.status_code, "Too many redirects")
                 url = _safe_redirect(str(resp.request.url), resp.headers["Location"])
                 redirects += 1
-                resp = c.get(url)
+                resp = c.get(url, params=_redirect_params(url, params))
         except httpx.RequestError as exc:
             raise APIError(0, f"Network error contacting API: {exc.__class__.__name__}")
 
