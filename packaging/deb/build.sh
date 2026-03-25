@@ -6,15 +6,15 @@ cd "$(git rev-parse --show-toplevel)"
 VERSION=$(grep '^__version__' eip_mcp/__init__.py | cut -d'"' -f2)
 FILTER="${1:-}"
 
-# Distro matrix: name | base image | distro tag
+# Distro matrix: name | base image | distro tag | suite
 DISTROS=(
-    "ubuntu-jammy|ubuntu:22.04|ubuntu-jammy"
-    "ubuntu-noble|ubuntu:24.04|ubuntu-noble"
-    "ubuntu-plucky|ubuntu:25.04|ubuntu-plucky"
-    "ubuntu-questing|ubuntu:25.10|ubuntu-questing"
-    "debian-bookworm|debian:12|debian-bookworm"
-    "debian-trixie|debian:13|debian-trixie"
-    "kali|kalilinux/kali-rolling|kali-rolling"
+    "ubuntu-jammy|ubuntu:22.04|ubuntu-jammy|jammy"
+    "ubuntu-noble|ubuntu:24.04|ubuntu-noble|noble"
+    "ubuntu-plucky|ubuntu:25.04|ubuntu-plucky|plucky"
+    "ubuntu-questing|ubuntu:25.10|ubuntu-questing|questing"
+    "debian-bookworm|debian:12|debian-bookworm|bookworm"
+    "debian-trixie|debian:13|debian-trixie|trixie"
+    "kali|kalilinux/kali-rolling|kali-rolling|kali-rolling"
 )
 
 PLATFORMS=("linux/amd64" "linux/arm64")
@@ -23,7 +23,7 @@ PLATFORMS=("linux/amd64" "linux/arm64")
 docker buildx inspect --bootstrap >/dev/null 2>&1 || true
 
 build_and_test() {
-    local name="$1" base_image="$2" distro_tag="$3" platform="$4"
+    local name="$1" base_image="$2" distro_tag="$3" suite="$4" platform="$5"
     local arch="${platform#linux/}"
     local image_tag="eip-mcp-deb-${name}-${arch}"
     local deb_file="eip-mcp_${VERSION}_${distro_tag}_${arch}.deb"
@@ -36,6 +36,7 @@ build_and_test() {
         --platform "${platform}" \
         --build-arg BASE_IMAGE="${base_image}" \
         --build-arg DISTRO_TAG="${distro_tag}" \
+        --build-arg SUITE="${suite}" \
         --build-arg VERSION="${VERSION}" \
         -f packaging/deb/Dockerfile \
         -t "${image_tag}" \
@@ -71,10 +72,10 @@ build_and_test() {
 
 built=0
 for entry in "${DISTROS[@]}"; do
-    IFS='|' read -r name base_image distro_tag <<< "${entry}"
+    IFS='|' read -r name base_image distro_tag suite <<< "${entry}"
     if [[ -z "${FILTER}" || "${name}" == "${FILTER}" ]]; then
         for platform in "${PLATFORMS[@]}"; do
-            build_and_test "${name}" "${base_image}" "${distro_tag}" "${platform}"
+            build_and_test "${name}" "${base_image}" "${distro_tag}" "${suite}" "${platform}"
             built=$((built + 1))
         done
     fi

@@ -18,8 +18,10 @@ COPY pyproject.toml LICENSE README.md ./
 COPY eip_mcp/ eip_mcp/
 COPY packaging/deb/preinst.sh /scripts/preinst.sh
 COPY packaging/deb/postrm.sh /scripts/postrm.sh
+# Older distro images ship pip versions that do not support the
+# `pip --python` bootstrap path used by modern `python -m build`.
 RUN python3 -m venv /tmp/buildenv \
-    && /tmp/buildenv/bin/pip install --no-cache-dir build \
+    && /tmp/buildenv/bin/python -m pip install --no-cache-dir --upgrade pip build \
     && /tmp/buildenv/bin/python -m build --wheel \
     && rm -rf /tmp/buildenv
 
