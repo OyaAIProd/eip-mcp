@@ -155,7 +155,7 @@ python3 scripts/bump_version.py 0.4.0
 | Command | What it does |
 |---|---|
 | `make tag-release VERSION=X.Y.Z` | Bump, commit, tag, push. **GitHub Actions** builds PyPI + .debs (7 distros x amd64/arm64), publishes to PyPI, creates GitHub Release, uploads to APT repo. **Preferred.** |
-| `make release VERSION=X.Y.Z` | Legacy local release via `tea` CLI (Codeberg). Requires `twine`, Docker, `tea`. Prefer `tag-release`. |
+| `make release VERSION=X.Y.Z` | Legacy local path. Do not use for the canonical release flow; the repo is hosted on GitHub and `tag-release` is the supported path. |
 | `make pypi-release VERSION=X.Y.Z` | PyPI-only: bump, build, validate, upload. No git push, no .debs. |
 
 ### .deb Builds
@@ -177,7 +177,11 @@ Supported distros: `ubuntu-jammy`, `ubuntu-noble`, `ubuntu-plucky`, `ubuntu-ques
 
 - The `search_exploits` tool has **no free-text query**. Structured filters only (`source`, `language`, `cve`, `vendor`, etc.). Passing `query=` there will fail validation.
 - `search_exploits` **requires at least one real filter** — calling it with only `page`, `per_page`, or `sort` raises `ValidationError`. You cannot browse all exploits without a filter.
-- `search_exploits` sort only accepts `newest` or `stars_desc`. This is different from `search_vulnerabilities` sort which accepts `newest`, `oldest`, `cvss_desc`, `epss_desc`, `relevance`.
+- `search_exploits` sort only accepts `newest` or `stars_desc`. This is different from `search_vulnerabilities` sort which accepts `newest`, `oldest`, `cvss_desc`, `score_desc`, `epss_desc`, `relevance`, plus server-normalized aliases like `published_newest`.
+- CVSS display now prefers v3, then falls back to v4. Tool consumers should not assume `cvss_v3_score` is the only visible score family.
+- `search_vulnerabilities` now has two score lanes:
+  - legacy `min_cvss` / `cvss_desc` = v3-only
+  - explicit `min_score` + `score_version=v3|v4|effective` + `sort=score_desc`
 - `search_vulnerabilities` has a free-text `query=` param. Start here for product research.
 - When adding new enum values (sources, attack types), update both `validators.py` **and** the tool description in `server.py` so the AI client sees the correct options.
 - `validate_attack_type` does **case remapping** (`rce` → `RCE`, `sqli` → `SQLi`, etc.) before sending to the API. This is unique among validators — other enum validators do not remap.

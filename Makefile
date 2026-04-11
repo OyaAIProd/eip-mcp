@@ -6,11 +6,9 @@ require = $(if $(shell command -v $(1) 2>/dev/null),,$(error "$(1)" not found. $
 # ── Release a new version ────────────────────────────────────────────────────
 #   make release VERSION=0.2.0
 #
-# Legacy local full-release path. This will: bump version, clean, build
-# PyPI + .debs, upload to PyPI, git commit/tag/push, upload to the APT repo,
-# and create a tea/Codeberg release with .debs attached.
-# Note: because this pushes tag vX.Y.Z, GitHub Actions release.yml will also
-# trigger on that tag push.
+# Legacy local full-release path. This repo is canonically released via
+# GitHub Actions (`make tag-release VERSION=X.Y.Z`). Keep this target only
+# for emergency/manual use; prefer the GitHub tag-driven path.
 # Requires: pip install build twine, Docker, tea CLI
 
 release:
@@ -90,7 +88,7 @@ endif
 # ── Tag a release (CI builds + uploads) ──────────────────────────────────────
 #   make tag-release VERSION=0.2.0
 #
-# Recommended release path. Bumps version, commits, tags, and pushes.
+# Recommended release path. Bumps version, commits, tags, and pushes to GitHub.
 # The pushed tag vX.Y.Z triggers .github/workflows/release.yml, which:
 # - builds wheel + sdist
 # - builds .deb packages across the distro/arch matrix

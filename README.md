@@ -30,6 +30,10 @@ Part of the same project family:
 With this MCP server, your AI assistant can:
 
 - Search vulnerabilities with 15+ filters (severity, vendor, product, EPSS, KEV, Nuclei, year, date range)
+- Choose score semantics explicitly when needed:
+  - legacy `min_cvss` stays CVSS v3-only
+  - `min_score` + `score_version=v3|v4|effective`
+  - `sort=score_desc`
 - Search exploits by source, language, author, GitHub stars, or LLM classification
 - Get full CVE intelligence briefs with ranked exploits and trojan warnings
 - Find all exploits for a specific CVE, vendor, or product
@@ -46,7 +50,7 @@ With this MCP server, your AI assistant can:
 
 | Tool | Description |
 |---|---|
-| `search_vulnerabilities` | Search CVEs with full-text `query` and filters: severity, vendor, product, ecosystem, CWE, CVSS/EPSS thresholds, KEV, Nuclei, year, date range. **Start here for product research.** |
+| `search_vulnerabilities` | Search CVEs with full-text `query` and filters: severity, vendor, product, ecosystem, CWE, CVSS/EPSS thresholds, KEV, Nuclei, year, date range. Supports explicit score mode via `score_version` + `min_score` + `sort=score_desc`. **Start here for product research.** |
 | `get_vulnerability` | Full intelligence brief for a CVE or EIP-ID. **Includes ranked exploits** (AI analysis, MITRE techniques, source URLs), products, Nuclei templates (with description/impact/remediation), references. |
 | `search_exploits` | Browse exploits with **structured filters only** (no free-text query): source, language, LLM classification, author, stars, CVE, vendor, product, attack_type, complexity, reliability, requires_auth. |
 | `get_exploit_code` | Retrieve exploit source code by platform ID (auto-selects main file) |
