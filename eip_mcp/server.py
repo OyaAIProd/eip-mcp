@@ -216,7 +216,9 @@ TOOLS = [
                 "product": {"type": "string", "description": "Filter by product name (e.g. 'exchange', 'pan-os')"},
                 "ecosystem": {"type": "string", "enum": ["npm", "pip", "maven", "go", "crates", "nuget", "rubygems", "composer"], "description": "Filter by package ecosystem"},
                 "cwe": {"type": "string", "description": "Filter by CWE ID (e.g. '79' or 'CWE-79')"},
-                "min_cvss": {"type": "number", "description": "Minimum CVSS score (0-10)"},
+                "min_cvss": {"type": "number", "description": "Minimum CVSS v3 score (0-10)"},
+                "min_score": {"type": "number", "description": "Minimum score for the selected score_version (0-10)"},
+                "score_version": {"type": "string", "enum": ["v3", "v4", "effective"], "description": "Score family for min_score / score_desc"},
                 "min_epss": {"type": "number", "description": "Minimum EPSS score (0-1)"},
                 "year": {"type": "integer", "description": "Filter by CVE year (e.g. 2024)"},
                 "date_from": {"type": "string", "description": "Start date for CVE publication (YYYY-MM-DD)"},
@@ -229,6 +231,7 @@ TOOLS = [
                         "oldest",
                         "published_oldest",
                         "cvss_desc",
+                        "score_desc",
                         "epss_desc",
                         "relevance",
                         "signal_newest",
@@ -1012,6 +1015,10 @@ def _tool_search(args: dict) -> str:
         params["cwe"] = validators.validate_cwe(args["cwe"])
     if "min_cvss" in args and args["min_cvss"] is not None:
         params["min_cvss"] = validators.validate_cvss(args["min_cvss"])
+    if "min_score" in args and args["min_score"] is not None:
+        params["min_score"] = validators.validate_cvss(args["min_score"])
+    if "score_version" in args and args["score_version"]:
+        params["score_version"] = validators.validate_score_version(args["score_version"])
     if "min_epss" in args and args["min_epss"] is not None:
         params["min_epss"] = validators.validate_epss(args["min_epss"])
     if "year" in args and args["year"] is not None:

@@ -22,12 +22,14 @@ _VULNERABILITY_SORT_ALIASES = {
     "published_oldest": "oldest",
     "relevance": "relevance",
     "cvss_desc": "cvss_desc",
+    "score_desc": "score_desc",
     "epss_desc": "epss_desc",
     "signal_newest": "signal_newest",
     "exploit_newest": "exploit_newest",
     "nuclei_newest": "nuclei_newest",
 }
 _SORT_OPTIONS = frozenset(_VULNERABILITY_SORT_ALIASES)
+_SCORE_VERSIONS = frozenset({"v3", "v4", "effective"})
 _ECOSYSTEMS = frozenset({"npm", "pip", "maven", "go", "crates", "nuget", "rubygems", "composer"})
 _ATTACK_TYPES = frozenset({"rce", "sqli", "xss", "dos", "lpe", "auth_bypass", "info_leak", "deserialization", "other"})
 _COMPLEXITIES = frozenset({"trivial", "simple", "moderate", "complex"})
@@ -215,6 +217,16 @@ def validate_sort(raw: str) -> str:
             f"Invalid sort: '{raw}'. Must be one of: {', '.join(sorted(_SORT_OPTIONS))}"
         )
     return canonical
+
+
+def validate_score_version(raw: str) -> str:
+    """Validate score version mode."""
+    cleaned = clean_string(raw, max_len=16).lower()
+    if cleaned not in _SCORE_VERSIONS:
+        raise ValidationError(
+            f"Invalid score_version: '{raw}'. Expected one of: {', '.join(sorted(_SCORE_VERSIONS))}"
+        )
+    return cleaned
 
 
 def validate_ecosystem(raw: str) -> str:
