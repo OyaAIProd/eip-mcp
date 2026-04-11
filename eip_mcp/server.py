@@ -1217,7 +1217,11 @@ def _tool_lookup_alt_id(args: dict) -> str:
     title = data.get("title") or "No title"
     sev = (data.get("severity_label") or "?").upper()
     cvss = data.get("cvss_v3_score")
-    cvss_str = f"CVSS: {cvss:.1f}" if cvss is not None else ""
+    cvss_ver = "v3"
+    if cvss is None:
+        cvss = data.get("cvss_v4_score")
+        cvss_ver = "v4"
+    cvss_str = f"CVSS {cvss_ver}: {cvss:.1f}" if cvss is not None else ""
     return f"{data.get('alt_id', alt_id)} → {cve}\n{title}  [{sev}]  {cvss_str}"
 
 
