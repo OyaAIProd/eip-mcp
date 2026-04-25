@@ -188,7 +188,7 @@ eip-mcp --transport streamable-http
 Useful flags:
 
 - `--host 127.0.0.1` and `--port 8080` control the bind address
-- `--stateless` disables session tracking for horizontally scaled deployments
+- `--stateless` disables session tracking. Recommended for any HTTP deployment of `eip-mcp`: every tool is a read-only call, the server doesn't use server-initiated notifications, and stateless mode means a service restart no longer drops live client sessions (in stateful mode, restart causes connected clients to hit `404 "Session not found"` until they re-initialize). The hosted endpoint at `https://mcp.exploit-intel.com/mcp` runs with `--stateless` for this reason.
 
 Equivalent environment variables:
 
@@ -801,7 +801,7 @@ If `EIP_API_KEY` is unset, requests are still sent normally to the public API. P
 
 - **PyPI** — `pip install eip-mcp` / `pipx install eip-mcp`
 - **APT repo** — `repo.exploit-intel.com` (Kali/Debian/Ubuntu native packages)
-- **Remote MCP** — `https://mcp.exploit-intel.com/mcp` (Streamable HTTP; no local install needed)
+- **Remote MCP** — `https://mcp.exploit-intel.com/mcp` (Streamable HTTP, runs `--stateless`; no local install needed)
 
 ### Git Workflow
 

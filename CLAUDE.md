@@ -83,11 +83,13 @@ git push -u origin EXP-<issue-id>
 1. Add the API method in `api_client.py` if calling a new endpoint
 2. Add input validation constants/functions in `validators.py`
 3. Add a response formatter in `formatters.py`
-4. Register the tool in `server.py`: add to `list_tools()` handler and add a `call_tool()` branch
-5. Update the `_INSTRUCTIONS` string in `server.py` so AI clients discover the new tool
-6. Update the tool count in `README.md` and in `CLAUDE.md`
-7. Update `server.json` description if the tool count changes
-8. Add or update regression tests; include `tests/test_mcp_tools.py` when the change affects live MCP behavior
+4. Register the tool in `server.py` `TOOLS = [...]`: must include `name`, `description`, `inputSchema`, **and** `annotations=_ro_annotations("Human Title")`. Read-only annotations are required so MCP clients can batch/cache/parallelize correctly — see `_ro_annotations` near the top of `TOOLS`.
+5. **Mirror validator constraints in `inputSchema`.** Bounds (`minimum`/`maximum`/`default`), regex (`pattern`), length caps (`maxLength`), and enum allowlists (`enum`) must match what `validators.py` enforces. Without this, agents discover bounds by failing tool calls. Reusable fragments at the top of `TOOLS`: `_PAGE_SCHEMA`, `_per_page_schema(...)`, `_CVE_OR_EIP_PATTERN`, `_CVE_ID_PATTERN`, `_DATE_PATTERN`, `_CWE_PATTERN`. Pull `enum` lists from `validators._SOURCES` / `_LLM_CLASSIFICATIONS` / `_COMPLEXITIES` / `_RELIABILITIES` so they can't drift.
+6. Add a `call_tool()` branch in `server.py` `_dispatch()`
+7. Update the `_INSTRUCTIONS` string in `server.py` so AI clients discover the new tool
+8. Update the tool count in `README.md` and in `CLAUDE.md`
+9. Update `server.json` description if the tool count changes
+10. Add or update regression tests in `tests/test_tool_schema_and_annotations.py` (annotations + schema parity) and `tests/test_mcp_tools.py` when the change affects live MCP behavior
 
 ### Changing Validation Rules
 
@@ -171,7 +173,7 @@ Supported distros: `ubuntu-jammy`, `ubuntu-noble`, `ubuntu-plucky`, `ubuntu-ques
 
 - **PyPI** — `pip install eip-mcp` / `pipx install eip-mcp`
 - **APT repo** — `repo.exploit-intel.com` (Kali/Debian/Ubuntu native packages)
-- **Remote MCP** — `https://mcp.exploit-intel.com/mcp` (Streamable HTTP; no local install needed)
+- **Remote MCP** — `https://mcp.exploit-intel.com/mcp` (Streamable HTTP; no local install needed). Production runs **`--stateless`** behind Apache + Cloudflare on a single host (`eip-mcp-public`, systemd unit `eip-mcp.service`). Stateless was chosen because every tool is a read-only call and the server advertises `tools.listChanged: false` / `prompts.listChanged: false` — so there's no per-session state worth losing on restart. **Don't switch the prod deployment back to stateful** without re-validating: in stateful mode every `systemctl restart eip-mcp` (i.e. every redeploy) invalidates all live `Mcp-Session-Id`s and connected clients hit `404 "Session not found"` on their next call until they re-initialize.
 
 ## Common Pitfalls
 
@@ -188,3 +190,7 @@ Supported distros: `ubuntu-jammy`, `ubuntu-noble`, `ubuntu-plucky`, `ubuntu-ques
 - `validate_language` has **no allowlist** (unlike all other enum validators) because there are too many languages. It only validates string length and format.
 - The HTTP transport requires `pip install eip-mcp[http]` for the optional Starlette/uvicorn deps.
 - `api_client.py` sets `trust_env=False` on the httpx client — `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` environment variables are **silently ignored**. Developers behind corporate proxies will get connection failures with no obvious explanation.
+- **Streamable HTTP sessions are in-process memory only.** In stateful mode (the SDK default) any process restart wipes every live session — clients with a held `Mcp-Session-Id` get `404 "Session not found"` on their next request. The 30-min idle timeout (`session_idle_timeout=1800.0` in `_run_http_server`) drops sessions the same way. Production runs `--stateless` to avoid this entirely; if you run a stateful HTTP deploy, plan for re-initialize-on-restart in your client.
+- **`--stateless` is safe for this server.** It does NOT lose any feature in use — eip-mcp advertises `listChanged: false` for both tools and prompts and has no server-initiated notifications. The only thing stateless gives up is MCP session resumability for interrupted SSE streams, which we don't rely on.
+- `_SOURCES` in `validators.py` must mirror the values the eip-server actually emits. Current set includes `patchapalooza` (added in 0.4.0). When the backend adds a new source (check `eip-server/src/ingest/`), add it here AND in the `enum` of `search_exploits.source` AND in the `search_exploits` description string — the audit is in `tests/test_tool_schema_and_annotations.py`.
+- `format_vuln_detail` and `format_finding` are wrapped in `formatters._cap_output` (60 KB hard cap). Per-section truncations inside the formatters keep typical detail views well under the cap; the cap is a safety net for pathological CVEs (hundreds of exploits) and prevents the agent context from being blown out by a single tool call.
