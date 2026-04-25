@@ -131,6 +131,31 @@ def _summarize_products(products: list[dict]) -> list[str]:
     return lines
 
 
+# Whole-formatter output cap — protects agent context from runaway responses
+# when a single CVE has hundreds of exploits / references / templates.
+MAX_DETAIL_OUTPUT = 60 * 1024
+
+
+def _cap_output(text: str, *, limit: int = MAX_DETAIL_OUTPUT) -> str:
+    """Truncate a fully-formatted response if it exceeds the cap.
+
+    Preserves the leading lines and appends a clear notice rather than
+    silently dropping data. Callers may pass a smaller limit.
+    """
+    if len(text) <= limit:
+        return text
+    # Cut at a line boundary close to the cap so we don't slice mid-line.
+    head = text[:limit]
+    last_newline = head.rfind("\n")
+    if last_newline > limit - 2048:
+        head = head[:last_newline]
+    notice = (
+        f"\n\n... [TRUNCATED: full response exceeded {limit // 1024} KB. "
+        "Use a more specific query, paginate, or call a narrower tool to see the rest.]"
+    )
+    return head + notice
+
+
 def _truncate(text: str, limit: int) -> str:
     """Truncate text at a sentence or word boundary, never mid-word."""
     if len(text) <= limit:
@@ -392,7 +417,7 @@ def format_vuln_detail(data: dict) -> str:
             lines.append(f"  ... and {len(refs) - 8} more")
         lines.append("")
 
-    return "\n".join(lines)
+    return _cap_output("\n".join(lines))
 
 
 def _format_exploit_groups(exploits: list[dict]) -> str:
@@ -1031,7 +1056,7 @@ def format_finding(data: dict, target: str | None, notes: str | None) -> str:
         lines.append(_safe_inline(notes, max_len=700))
         lines.append("")
 
-    return "\n".join(lines)
+    return _cap_output("\n".join(lines))
 
 
 # ---------------------------------------------------------------------------

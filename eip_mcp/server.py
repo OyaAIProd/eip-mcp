@@ -184,9 +184,42 @@ _RATE_LIMITER = RateLimiter(_MAX_CALLS, _CALL_PERIOD_S)
 # Tool definitions
 # ---------------------------------------------------------------------------
 
+# All EIP tools are read-only lookups against an external HTTP API.
+# Calling the same tool twice with the same args yields equivalent results
+# (modulo upstream data refreshes), and none of them mutate remote state.
+def _ro_annotations(title: str) -> types.ToolAnnotations:
+    return types.ToolAnnotations(
+        title=title,
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True,
+    )
+
+
+# Reusable schema fragments — keep validator constants and JSON Schema in sync.
+_CVE_OR_EIP_PATTERN = r"^(?:CVE|EIP)-\d{4}-\d{4,7}$"
+_CVE_ID_PATTERN = r"^CVE-\d{4}-\d{4,7}$"
+_DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
+_CWE_PATTERN = r"^(?:CWE-)?\d{1,9}$"
+
+_PAGE_SCHEMA = {"type": "integer", "minimum": 1, "default": 1, "description": "Page number (default: 1)"}
+
+
+def _per_page_schema(*, maximum: int, default: int) -> dict:
+    return {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": maximum,
+        "default": default,
+        "description": f"Results per page (1-{maximum}, default: {default})",
+    }
+
+
 TOOLS = [
     types.Tool(
         name="search_vulnerabilities",
+        annotations=_ro_annotations("Search Vulnerabilities"),
         description=(
             "Search the Exploit Intelligence Platform for vulnerabilities (CVEs). "
             "Returns a list of matching CVEs with CVSS scores, EPSS exploitation "
@@ -205,24 +238,24 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "Search keywords (e.g. 'apache httpd', 'log4j'). Optional if filters are provided."},
+                "query": {"type": "string", "maxLength": 200, "description": "Search keywords (e.g. 'apache httpd', 'log4j'). Optional if filters are provided."},
                 "severity": {"type": "string", "enum": ["critical", "high", "medium", "low"], "description": "Filter by severity level"},
                 "has_exploits": {"type": "boolean", "description": "Only return CVEs with public exploit code"},
                 "is_kev": {"type": "boolean", "description": "Only return CISA Known Exploited Vulnerabilities"},
                 "any_exploited": {"type": "boolean", "description": "Only return CVEs exploited in the wild (CISA KEV + VulnCheck KEV + InTheWild.io)"},
                 "ransomware": {"type": "boolean", "description": "Only return CVEs with confirmed ransomware campaign use"},
                 "has_nuclei": {"type": "boolean", "description": "Only return CVEs with Nuclei scanner templates"},
-                "vendor": {"type": "string", "description": "Filter by vendor name (e.g. 'microsoft', 'fortinet')"},
-                "product": {"type": "string", "description": "Filter by product name (e.g. 'exchange', 'pan-os')"},
+                "vendor": {"type": "string", "maxLength": 100, "description": "Filter by vendor name (e.g. 'microsoft', 'fortinet')"},
+                "product": {"type": "string", "maxLength": 100, "description": "Filter by product name (e.g. 'exchange', 'pan-os')"},
                 "ecosystem": {"type": "string", "enum": ["npm", "pip", "maven", "go", "crates", "nuget", "rubygems", "composer"], "description": "Filter by package ecosystem"},
-                "cwe": {"type": "string", "description": "Filter by CWE ID (e.g. '79' or 'CWE-79')"},
-                "min_cvss": {"type": "number", "description": "Minimum CVSS v3 score (0-10)"},
-                "min_score": {"type": "number", "description": "Minimum score for the selected score_version (0-10)"},
+                "cwe": {"type": "string", "pattern": _CWE_PATTERN, "maxLength": 12, "description": "Filter by CWE ID (e.g. '79' or 'CWE-79')"},
+                "min_cvss": {"type": "number", "minimum": 0, "maximum": 10, "description": "Minimum CVSS v3 score (0-10)"},
+                "min_score": {"type": "number", "minimum": 0, "maximum": 10, "description": "Minimum score for the selected score_version (0-10)"},
                 "score_version": {"type": "string", "enum": ["v3", "v4", "effective"], "description": "Score family for min_score / score_desc"},
-                "min_epss": {"type": "number", "description": "Minimum EPSS score (0-1)"},
-                "year": {"type": "integer", "description": "Filter by CVE year (e.g. 2024)"},
-                "date_from": {"type": "string", "description": "Start date for CVE publication (YYYY-MM-DD)"},
-                "date_to": {"type": "string", "description": "End date for CVE publication (YYYY-MM-DD)"},
+                "min_epss": {"type": "number", "minimum": 0, "maximum": 1, "description": "Minimum EPSS score (0-1)"},
+                "year": {"type": "integer", "minimum": 1999, "maximum": 2030, "description": "Filter by CVE year (e.g. 2024)"},
+                "date_from": {"type": "string", "pattern": _DATE_PATTERN, "description": "Start date for CVE publication (YYYY-MM-DD)"},
+                "date_to": {"type": "string", "pattern": _DATE_PATTERN, "description": "End date for CVE publication (YYYY-MM-DD)"},
                 "sort": {
                     "type": "string",
                     "enum": [
@@ -240,13 +273,14 @@ TOOLS = [
                     ],
                     "description": "Sort order. Aliases are normalized to the current server schema.",
                 },
-                "page": {"type": "integer", "description": "Page number (default: 1)"},
-                "per_page": {"type": "integer", "description": "Results per page (1-25, default: 10)"},
+                "page": _PAGE_SCHEMA,
+                "per_page": _per_page_schema(maximum=25, default=10),
             },
         },
     ),
     types.Tool(
         name="get_vulnerability",
+        annotations=_ro_annotations("Get Vulnerability Detail"),
         description=(
             "Get a full intelligence brief for a specific vulnerability. Accepts both "
             "CVE-IDs (e.g. CVE-2024-3400) and EIP-IDs (e.g. EIP-2026-12345 for pre-CVE entries). "
@@ -260,13 +294,14 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "cve_id": {"type": "string", "description": "CVE or EIP identifier (e.g. 'CVE-2024-3400' or 'EIP-2026-12345')"},
+                "cve_id": {"type": "string", "pattern": _CVE_OR_EIP_PATTERN, "maxLength": 20, "description": "CVE or EIP identifier (e.g. 'CVE-2024-3400' or 'EIP-2026-12345')"},
             },
             "required": ["cve_id"],
         },
     ),
     types.Tool(
         name="get_exploit_code",
+        annotations=_ro_annotations("Get Exploit Source Code"),
         description=(
             "Retrieve the source code of a specific exploit by its platform ID. "
             "IMPORTANT: Use the platform's internal ID shown as [id=XXXXX] in results, "
@@ -278,11 +313,12 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "exploit_id": {"type": "integer", "description": "Platform exploit ID (the [id=XXXXX] number from results — NOT the EDB number)"},
+                "exploit_id": {"type": "integer", "minimum": 1, "maximum": 2**31, "description": "Platform exploit ID (the [id=XXXXX] number from results — NOT the EDB number)"},
                 "file_path": {
                     "type": "string",
                     "description": "Relative path inside the exploit archive (optional — auto-selects if omitted). Absolute paths and traversal patterns are rejected.",
                     "pattern": r"^(?![\\/])(?![A-Za-z]:[\\/])(?!.*\.\.)(?!.*~).{1,500}$",
+                    "maxLength": 500,
                 },
             },
             "required": ["exploit_id"],
@@ -290,6 +326,7 @@ TOOLS = [
     ),
     types.Tool(
         name="get_exploit_analysis",
+        annotations=_ro_annotations("Get Exploit AI Analysis"),
         description=(
             "Get the full AI analysis for a single exploit by its platform ID. "
             "Returns classification (working_poc, trojan, suspicious, scanner, stub, writeup), "
@@ -303,13 +340,14 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "exploit_id": {"type": "integer", "description": "Platform exploit ID (the [id=XXXXX] number from results — NOT the EDB number)"},
+                "exploit_id": {"type": "integer", "minimum": 1, "maximum": 2**31, "description": "Platform exploit ID (the [id=XXXXX] number from results — NOT the EDB number)"},
             },
             "required": ["exploit_id"],
         },
     ),
     types.Tool(
         name="get_nuclei_templates",
+        annotations=_ro_annotations("Get Nuclei Templates"),
         description=(
             "Get Nuclei scanner templates and recon dorks for a vulnerability. Returns "
             "template metadata, severity, verification status, tags, and ready-to-use "
@@ -319,13 +357,14 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "cve_id": {"type": "string", "description": "CVE or EIP identifier (e.g. 'CVE-2024-27198')"},
+                "cve_id": {"type": "string", "pattern": _CVE_OR_EIP_PATTERN, "maxLength": 20, "description": "CVE or EIP identifier (e.g. 'CVE-2024-27198')"},
             },
             "required": ["cve_id"],
         },
     ),
     types.Tool(
         name="get_platform_stats",
+        annotations=_ro_annotations("Get Platform Statistics"),
         description=(
             "Get platform-wide statistics from the Exploit Intelligence Platform. "
             "Returns total counts of vulnerabilities, exploits, KEV entries, Nuclei "
@@ -335,6 +374,7 @@ TOOLS = [
     ),
     types.Tool(
         name="check_health",
+        annotations=_ro_annotations("Check API Health"),
         description=(
             "Check the EIP API health and data freshness. Returns database status "
             "and timestamps for each of the 10 ingestion sources (NVD, KEV, EPSS, "
@@ -344,6 +384,7 @@ TOOLS = [
     ),
     types.Tool(
         name="search_exploits",
+        annotations=_ro_annotations("Search Exploits"),
         description=(
             "Browse and filter exploits using STRUCTURED FILTERS ONLY (no free-text query). "
             "Use this to filter by source (github, metasploit, exploitdb, nomisec, gitlab, inthewild, vulncheck_xdb, patchapalooza), language "
@@ -363,27 +404,28 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "source": {"type": "string", "description": "Filter by source: github, metasploit, exploitdb, nomisec, writeup, gitlab, inthewild, vulncheck_xdb, patchapalooza"},
-                "language": {"type": "string", "description": "Filter by language: python, ruby, go, c, etc."},
-                "llm_classification": {"type": "string", "description": "Filter by LLM classification: working_poc, trojan, suspicious, scanner, stub, writeup, tool, no_code"},
-                "attack_type": {"type": "string", "description": "Filter by attack type from AI analysis: RCE, SQLi, XSS, DoS, LPE, auth_bypass, info_leak, deserialization, other"},
-                "complexity": {"type": "string", "description": "Filter by exploit complexity: trivial, simple, moderate, complex"},
-                "reliability": {"type": "string", "description": "Filter by exploit reliability: reliable, unreliable, untested, theoretical"},
+                "source": {"type": "string", "enum": sorted(validators._SOURCES), "description": "Filter by source"},
+                "language": {"type": "string", "maxLength": 40, "description": "Filter by language: python, ruby, go, c, etc."},
+                "llm_classification": {"type": "string", "enum": sorted(validators._LLM_CLASSIFICATIONS), "description": "Filter by LLM classification"},
+                "attack_type": {"type": "string", "enum": ["RCE", "SQLi", "XSS", "DoS", "LPE", "auth_bypass", "info_leak", "deserialization", "other"], "description": "Filter by attack type from AI analysis (case-insensitive on input; canonical casing returned)"},
+                "complexity": {"type": "string", "enum": sorted(validators._COMPLEXITIES), "description": "Filter by exploit complexity"},
+                "reliability": {"type": "string", "enum": sorted(validators._RELIABILITIES), "description": "Filter by exploit reliability"},
                 "requires_auth": {"type": "boolean", "description": "Filter by whether exploit requires authentication"},
-                "author": {"type": "string", "description": "Filter by author name"},
-                "min_stars": {"type": "integer", "description": "Minimum GitHub stars"},
+                "author": {"type": "string", "maxLength": 200, "description": "Filter by author name"},
+                "min_stars": {"type": "integer", "minimum": 0, "description": "Minimum GitHub stars"},
                 "has_code": {"type": "boolean", "description": "Only exploits with downloadable code"},
-                "cve": {"type": "string", "description": "Filter by CVE ID (e.g. 'CVE-2024-3400') — returns all exploits for that CVE"},
-                "vendor": {"type": "string", "description": "Filter by vendor name (e.g. 'mitel', 'fortinet') — returns exploits for all CVEs affecting that vendor"},
-                "product": {"type": "string", "description": "Filter by product name (e.g. 'micollab', 'pan-os')"},
+                "cve": {"type": "string", "pattern": _CVE_ID_PATTERN, "maxLength": 20, "description": "Filter by CVE ID (e.g. 'CVE-2024-3400') — returns all exploits for that CVE"},
+                "vendor": {"type": "string", "maxLength": 100, "description": "Filter by vendor name (e.g. 'mitel', 'fortinet') — returns exploits for all CVEs affecting that vendor"},
+                "product": {"type": "string", "maxLength": 100, "description": "Filter by product name (e.g. 'micollab', 'pan-os')"},
                 "sort": {"type": "string", "enum": ["newest", "stars_desc"], "description": "Sort order"},
-                "page": {"type": "integer", "description": "Page number (default: 1)"},
-                "per_page": {"type": "integer", "description": "Results per page (1-25, default: 10)"},
+                "page": _PAGE_SCHEMA,
+                "per_page": _per_page_schema(maximum=25, default=10),
             },
         },
     ),
     types.Tool(
         name="list_authors",
+        annotations=_ro_annotations("List Exploit Authors"),
         description=(
             "List exploit authors/researchers ranked by exploit count. Returns the top "
             "security researchers with their exploit counts and handles. "
@@ -392,13 +434,14 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "page": {"type": "integer", "description": "Page number (default: 1)"},
-                "per_page": {"type": "integer", "description": "Results per page (1-50, default: 25)"},
+                "page": _PAGE_SCHEMA,
+                "per_page": _per_page_schema(maximum=50, default=25),
             },
         },
     ),
     types.Tool(
         name="get_author",
+        annotations=_ro_annotations("Get Author Profile"),
         description=(
             "Get an exploit author's profile with all their exploits. Returns author name, "
             "handle, total exploit count, activity start date, and a paginated list of their "
@@ -408,13 +451,14 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "author_name": {"type": "string", "description": "Author name (e.g. 'Chocapikk')"},
+                "author_name": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Author name (e.g. 'Chocapikk')"},
             },
             "required": ["author_name"],
         },
     ),
     types.Tool(
         name="list_cwes",
+        annotations=_ro_annotations("List CWE Categories"),
         description=(
             "List CWE (Common Weakness Enumeration) categories ranked by vulnerability count. "
             "Returns CWE IDs, names, short labels, exploit likelihood, and how many CVEs "
@@ -424,6 +468,7 @@ TOOLS = [
     ),
     types.Tool(
         name="get_cwe",
+        annotations=_ro_annotations("Get CWE Detail"),
         description=(
             "Get details for a specific CWE including full name, description, exploit "
             "likelihood, parent CWE, and total vulnerability count. "
@@ -432,13 +477,14 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "cwe_id": {"type": "string", "description": "CWE identifier (e.g. 'CWE-79' or '79')"},
+                "cwe_id": {"type": "string", "pattern": _CWE_PATTERN, "maxLength": 12, "description": "CWE identifier (e.g. 'CWE-79' or '79')"},
             },
             "required": ["cwe_id"],
         },
     ),
     types.Tool(
         name="list_vendors",
+        annotations=_ro_annotations("List Vendors"),
         description=(
             "List software vendors ranked by vulnerability count. Returns the top 200 "
             "vendors with their total CVE counts. Use this when asked 'which vendors have "
@@ -448,6 +494,7 @@ TOOLS = [
     ),
     types.Tool(
         name="list_products",
+        annotations=_ro_annotations("List Vendor Products"),
         description=(
             "List products for a specific vendor with vulnerability counts. Use this "
             "to discover exact product names for filtering. Product names in the "
@@ -458,13 +505,14 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "vendor": {"type": "string", "description": "Vendor name (e.g. 'microsoft', 'apache', 'fortinet')"},
+                "vendor": {"type": "string", "minLength": 1, "maxLength": 100, "description": "Vendor name (e.g. 'microsoft', 'apache', 'fortinet')"},
             },
             "required": ["vendor"],
         },
     ),
     types.Tool(
         name="lookup_alt_id",
+        annotations=_ro_annotations("Lookup Alternate ID"),
         description=(
             "Look up a vulnerability by an alternate identifier such as an ExploitDB "
             "ID (EDB-XXXXX) or GitHub Security Advisory ID (GHSA-XXXXX). Returns the "
@@ -474,13 +522,14 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "alt_id": {"type": "string", "description": "Alternate ID (e.g. 'EDB-48537', 'GHSA-jfh8-c2jp-5v3q')"},
+                "alt_id": {"type": "string", "minLength": 1, "maxLength": 100, "description": "Alternate ID (e.g. 'EDB-48537', 'GHSA-jfh8-c2jp-5v3q')"},
             },
             "required": ["alt_id"],
         },
     ),
     types.Tool(
         name="audit_stack",
+        annotations=_ro_annotations("Audit Tech Stack"),
         description=(
             "Audit a technology stack for exploitable vulnerabilities. Accepts a "
             "comma-separated list of technologies (max 5) and searches for critical/ "
@@ -497,6 +546,8 @@ TOOLS = [
             "properties": {
                 "technologies": {
                     "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
                     "description": "Comma-separated list of technologies (e.g. 'nginx, postgresql, node.js'). Max 5.",
                 },
             },
@@ -505,6 +556,7 @@ TOOLS = [
     ),
     types.Tool(
         name="generate_finding",
+        annotations=_ro_annotations("Generate Pentest Finding"),
         description=(
             "Generate a pentest report finding in Markdown format for a specific "
             "vulnerability. Fetches full detail and formats it as a professional finding "
@@ -518,9 +570,9 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "cve_id": {"type": "string", "description": "CVE or EIP identifier (e.g. 'CVE-2024-3400')"},
-                "target": {"type": "string", "description": "Target system tested (e.g. 'fw.corp.example.com'). Optional."},
-                "notes": {"type": "string", "description": "Tester notes to include in the finding. Optional."},
+                "cve_id": {"type": "string", "pattern": _CVE_OR_EIP_PATTERN, "maxLength": 20, "description": "CVE or EIP identifier (e.g. 'CVE-2024-3400')"},
+                "target": {"type": "string", "maxLength": 200, "description": "Target system tested (e.g. 'fw.corp.example.com'). Optional."},
+                "notes": {"type": "string", "maxLength": 200, "description": "Tester notes to include in the finding. Optional."},
             },
             "required": ["cve_id"],
         },
