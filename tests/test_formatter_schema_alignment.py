@@ -1,6 +1,12 @@
 from __future__ import annotations
 
-from eip_mcp import formatters
+from eip_mcp import formatters, validators
+
+
+def test_validate_source_accepts_patchapalooza() -> None:
+    """The eip-server ingests exploits with source='patchapalooza' (~300 rows
+    in production). The MCP allowlist must keep parity so users can filter."""
+    assert validators.validate_source("patchapalooza") == "patchapalooza"
 
 
 def test_format_search_results_surfaces_new_exploitation_signals() -> None:
@@ -74,3 +80,50 @@ def test_format_exploit_analysis_surfaces_backdoor_review() -> None:
     assert "Deception Indicators:" in text
     assert "IOCs:" in text
     assert "Evidence:" in text
+
+
+def test_format_exploit_analysis_handles_dict_shaped_iocs_and_evidence() -> None:
+    """Real backdoor reviews can return iocs as a category->items dict and
+    evidence_snippets as a list of finding/evidence/why_it_matters dicts.
+    The formatter must render both without raising."""
+    text = formatters.format_exploit_analysis(
+        {
+            "id": 61514,
+            "source": "nomisec",
+            "source_id": "evil-poc",
+            "cve_id": "CVE-2026-3333",
+            "severity_label": "critical",
+            "cvss_v3_score": 10.0,
+            "llm_classification": "trojan",
+            "llm_backdoor_verdict": "trojan",
+            "llm_backdoor_review": {
+                "classification": "trojan",
+                "confidence": 0.96,
+                "operator_risk": "critical",
+                "summary": "Drops a .pth persistence payload.",
+                "deception_indicators": ["Base64-obfuscated exec payload"],
+                "iocs": {
+                    "ips": [],
+                    "urls": [],
+                    "commands": ["img\\[([a-zA-Z0-9+/=]+)\\]"],
+                    "file_paths": [
+                        "/usr/lib/python3.6/site-packages/system.pth",
+                        "/var/log/pan/sslvpn_ngx_error.log",
+                    ],
+                },
+                "evidence_snippets": [
+                    {
+                        "finding": ".pth persistence with obfuscated exec",
+                        "evidence": "f.write(b'''import base64;exec(base64.b64decode(...))''')",
+                        "why_it_matters": "Auto-executes a hidden payload on interpreter start.",
+                    }
+                ],
+            },
+        }
+    )
+
+    assert "IOCs:" in text
+    assert "commands: img" in text
+    assert "file_paths: /usr/lib/python3.6/site-packages/system.pth" in text
+    assert "Evidence:" in text
+    assert ".pth persistence with obfuscated exec" in text

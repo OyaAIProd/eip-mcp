@@ -44,6 +44,7 @@ _SOURCES = frozenset({
     "gitlab",
     "inthewild",
     "vulncheck_xdb",
+    "patchapalooza",
 })
 _LLM_CLASSIFICATIONS = frozenset({
     "working_poc",

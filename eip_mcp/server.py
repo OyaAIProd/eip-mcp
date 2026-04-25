@@ -346,7 +346,7 @@ TOOLS = [
         name="search_exploits",
         description=(
             "Browse and filter exploits using STRUCTURED FILTERS ONLY (no free-text query). "
-            "Use this to filter by source (github, metasploit, exploitdb, nomisec, gitlab, inthewild, vulncheck_xdb), language "
+            "Use this to filter by source (github, metasploit, exploitdb, nomisec, gitlab, inthewild, vulncheck_xdb, patchapalooza), language "
             "(python, ruby, etc.), LLM classification (working_poc, trojan, suspicious, scanner, "
             "stub, writeup, tool, no_code), author, min stars, code availability, CVE ID, vendor, or product. "
             "Also filter by AI analysis: attack_type (RCE, SQLi, XSS, DoS, LPE, auth_bypass, "
@@ -363,7 +363,7 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "source": {"type": "string", "description": "Filter by source: github, metasploit, exploitdb, nomisec, writeup, gitlab, inthewild, vulncheck_xdb"},
+                "source": {"type": "string", "description": "Filter by source: github, metasploit, exploitdb, nomisec, writeup, gitlab, inthewild, vulncheck_xdb, patchapalooza"},
                 "language": {"type": "string", "description": "Filter by language: python, ruby, go, c, etc."},
                 "llm_classification": {"type": "string", "description": "Filter by LLM classification: working_poc, trojan, suspicious, scanner, stub, writeup, tool, no_code"},
                 "attack_type": {"type": "string", "description": "Filter by attack type from AI analysis: RCE, SQLi, XSS, DoS, LPE, auth_bypass, info_leak, deserialization, other"},

@@ -587,6 +587,57 @@ def format_nuclei_templates(templates: list[dict], *, header: bool = False) -> s
 # Single exploit analysis
 # ---------------------------------------------------------------------------
 
+def _flatten_iocs(value: Any, *, max_entries: int) -> list[str]:
+    """Flatten the backdoor-review `iocs` field to a list of display strings.
+
+    The upstream LLM may return a list (legacy) or a category->items dict
+    (current shape, e.g. {"urls": [...], "file_paths": [...]}).
+    """
+    if not value:
+        return []
+    out: list[str] = []
+    if isinstance(value, dict):
+        for category, items in value.items():
+            if not items:
+                continue
+            if isinstance(items, (list, tuple)):
+                for item in items:
+                    out.append(f"{category}: {item}")
+                    if len(out) >= max_entries:
+                        return out
+            else:
+                out.append(f"{category}: {items}")
+                if len(out) >= max_entries:
+                    return out
+        return out
+    if isinstance(value, (list, tuple)):
+        return [str(v) for v in value[:max_entries]]
+    return [str(value)]
+
+
+def _flatten_evidence(value: Any, *, max_entries: int) -> list[str]:
+    """Flatten the backdoor-review `evidence_snippets` field.
+
+    Entries may be plain strings or dicts with `finding` / `evidence` /
+    `why_it_matters` keys. Render dicts as `finding — evidence`.
+    """
+    if not value or not isinstance(value, (list, tuple)):
+        return [_truncate(str(value), 200)] if value else []
+    out: list[str] = []
+    for snippet in value[:max_entries]:
+        if isinstance(snippet, dict):
+            finding = snippet.get("finding") or ""
+            evidence = snippet.get("evidence") or ""
+            if finding and evidence:
+                rendered = f"{finding} — {evidence}"
+            else:
+                rendered = finding or evidence or json.dumps(snippet)
+        else:
+            rendered = str(snippet)
+        out.append(_truncate(rendered, 200))
+    return out
+
+
 def format_exploit_analysis(data: dict) -> str:
     """Format full LLM analysis for a single exploit."""
     eid = data.get("id", "?")
@@ -661,16 +712,16 @@ def format_exploit_analysis(data: dict) -> str:
             lines.append("Deception Indicators:")
             for indicator in indicators[:5]:
                 lines.append(f"  - {indicator}")
-        iocs = backdoor_review.get("iocs") or []
-        if iocs:
+        ioc_lines = _flatten_iocs(backdoor_review.get("iocs"), max_entries=5)
+        if ioc_lines:
             lines.append("IOCs:")
-            for ioc in iocs[:5]:
-                lines.append(f"  - {ioc}")
-        evidence = backdoor_review.get("evidence_snippets") or []
-        if evidence:
+            for entry in ioc_lines:
+                lines.append(f"  - {entry}")
+        evidence_lines = _flatten_evidence(backdoor_review.get("evidence_snippets"), max_entries=3)
+        if evidence_lines:
             lines.append("Evidence:")
-            for snippet in evidence[:3]:
-                lines.append(f"  - {_truncate(str(snippet), 200)}")
+            for entry in evidence_lines:
+                lines.append(f"  - {entry}")
         lines.append("")
 
     if not analysis:
