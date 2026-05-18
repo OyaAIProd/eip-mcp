@@ -69,7 +69,6 @@ MAX_TECHNOLOGIES = 5
 
 class ValidationError(Exception):
     """Raised when input validation fails."""
-    pass
 
 
 # ---------------------------------------------------------------------------
@@ -123,8 +122,8 @@ def validate_exploit_id(raw) -> int:
     """Validate exploit ID as a positive integer."""
     try:
         val = int(raw)
-    except (TypeError, ValueError):
-        raise ValidationError(f"Exploit ID must be an integer, got: '{raw}'")
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(f"Exploit ID must be an integer, got: '{raw}'") from exc
     if val < 1 or val > MAX_EXPLOIT_ID:
         raise ValidationError(f"Exploit ID out of range: {val}")
     return val
@@ -134,8 +133,8 @@ def validate_cvss(raw) -> float:
     """Validate CVSS score (0.0-10.0)."""
     try:
         val = float(raw)
-    except (TypeError, ValueError):
-        raise ValidationError(f"CVSS score must be a number, got: '{raw}'")
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(f"CVSS score must be a number, got: '{raw}'") from exc
     if val < 0.0 or val > 10.0:
         raise ValidationError(f"CVSS score must be 0.0-10.0, got: {val}")
     return val
@@ -145,8 +144,8 @@ def validate_epss(raw) -> float:
     """Validate EPSS score (0.0-1.0)."""
     try:
         val = float(raw)
-    except (TypeError, ValueError):
-        raise ValidationError(f"EPSS score must be a number, got: '{raw}'")
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(f"EPSS score must be a number, got: '{raw}'") from exc
     if val < 0.0 or val > 1.0:
         raise ValidationError(f"EPSS score must be 0.0-1.0, got: {val}")
     return val
@@ -156,8 +155,8 @@ def validate_year(raw) -> int:
     """Validate CVE year (1999 through current year + 1)."""
     try:
         val = int(raw)
-    except (TypeError, ValueError):
-        raise ValidationError(f"year must be an integer, got: '{raw}'")
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(f"year must be an integer, got: '{raw}'") from exc
     import datetime
     max_year = datetime.date.today().year + 1
     if val < 1999 or val > max_year:
@@ -177,8 +176,8 @@ def validate_page(raw) -> int:
     """Validate page number (1+)."""
     try:
         val = int(raw)
-    except (TypeError, ValueError):
-        raise ValidationError(f"page must be an integer, got: '{raw}'")
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(f"page must be an integer, got: '{raw}'") from exc
     if val < 1:
         raise ValidationError(f"page must be >= 1, got: {val}")
     return val
@@ -188,8 +187,8 @@ def validate_per_page(raw) -> int:
     """Validate per_page (1-25 for MCP, keep AI context manageable)."""
     try:
         val = int(raw)
-    except (TypeError, ValueError):
-        raise ValidationError(f"per_page must be an integer, got: '{raw}'")
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(f"per_page must be an integer, got: '{raw}'") from exc
     if val < 1 or val > MAX_PER_PAGE:
         raise ValidationError(f"per_page must be 1-{MAX_PER_PAGE}, got: {val}")
     return val
@@ -269,8 +268,8 @@ def validate_min_stars(raw) -> int:
     """Validate min_stars as a non-negative integer."""
     try:
         val = int(raw)
-    except (TypeError, ValueError):
-        raise ValidationError(f"min_stars must be an integer, got: '{raw}'")
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(f"min_stars must be an integer, got: '{raw}'") from exc
     if val < 0:
         raise ValidationError(f"min_stars must be >= 0, got: {val}")
     return val
@@ -342,7 +341,7 @@ def validate_file_path(raw: str) -> str:
     # Note: null bytes already rejected by clean_string()
     if ".." in cleaned:
         raise ValidationError("Path traversal blocked: '..' not allowed in file path")
-    if cleaned.startswith("/") or cleaned.startswith("\\"):
+    if cleaned.startswith(("/", "\\")):
         raise ValidationError("Absolute paths not allowed")
     if re.match(r"^[A-Za-z]:[\\/]", cleaned):
         raise ValidationError("Drive-letter absolute paths not allowed")

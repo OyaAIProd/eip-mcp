@@ -94,8 +94,8 @@ def _handle(resp: httpx.Response) -> dict[str, Any]:
         raise APIError(resp.status_code, f"HTTP {resp.status_code}")
     try:
         return resp.json()
-    except Exception:
-        raise APIError(resp.status_code, "Invalid JSON response from API")
+    except Exception as exc:
+        raise APIError(resp.status_code, "Invalid JSON response from API") from exc
 
 
 def _redirect_params(next_url: str, params: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -130,7 +130,9 @@ def _request_json(path: str, *, params: dict[str, Any] | None = None) -> dict[st
                 redirects += 1
                 resp = c.get(url, params=_redirect_params(url, params))
         except httpx.RequestError as exc:
-            raise APIError(0, f"Network error contacting API: {exc.__class__.__name__}")
+            raise APIError(
+                0, f"Network error contacting API: {exc.__class__.__name__}"
+            ) from exc
 
     return _handle(resp)
 

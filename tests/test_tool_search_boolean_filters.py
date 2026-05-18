@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from eip_mcp.server import ValidationError, _tool_search
 from eip_mcp import api_client, formatters
+from eip_mcp.server import ValidationError, _tool_search
 
 
 def _patch_search(monkeypatch: pytest.MonkeyPatch) -> dict:

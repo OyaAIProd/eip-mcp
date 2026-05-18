@@ -5,11 +5,11 @@ Tests all available tools via the Streamable HTTP transport against the live EIP
 Run: python3 test_mcp_tools.py [--base-url http://host:port/mcp/]
 """
 
+import argparse
 import json
+import re
 import sys
 import time
-import argparse
-import re
 
 # ─── Config ───────────────────────────────────────────────────────────────
 
