@@ -102,36 +102,21 @@ known-first-party = ["eip_mcp"]
 [tool.mypy]
 python_version = "3.10"
 files = ["eip_mcp"]
-# Project code must be typed and internally consistent.
-check_untyped_defs = true
-warn_redundant_casts = true
-warn_unused_ignores = true
-warn_unreachable = true
-warn_return_any = true
-no_implicit_optional = true
-strict_equality = true
-# Errors mypy would normally hide unless --strict is set, but that are
-# cheap to enforce on first-party code and catch real bugs at the
-# MCP/API boundary:
-disallow_incomplete_defs = true
-disallow_untyped_decorators = false  # mcp.Server decorators are untyped upstream
-disallow_untyped_defs = false        # tighten progressively (see per-module overrides)
+# Strict mode: turn on the full `mypy --strict` bundle so the type
+# checker enforces typing on every first-party function, generic, and
+# return value.  This is the Agent Readiness "strict typing" signal for
+# this project — new code must keep this passing.
+strict = true
+# The MCP SDK ships its handler decorators (`@server.list_tools`,
+# `@server.call_tool`, `@server.list_prompts`, `@server.get_prompt`)
+# without type annotations, so `disallow_untyped_decorators = true`
+# (implied by `strict = true`) would flag every handler in
+# `eip_mcp/server.py`.  Relaxing this single flag is the minimum needed
+# to keep strict mode on for everything else.
+disallow_untyped_decorators = false
 # Third-party libraries without bundled stubs (mcp SDK, sse-starlette)
 # should not block our own type-check.
 ignore_missing_imports = true
 # Show error codes so we can target ignores narrowly when unavoidable.
 show_error_codes = true
 pretty = true
-
-# First-party modules where we want stricter coverage.  These currently
-# pass at this level; new code in these files must keep them passing.
-[[tool.mypy.overrides]]
-module = [
-    "eip_mcp.api_client",
-    "eip_mcp.formatters",
-    "eip_mcp.validators",
-    "eip_mcp.__init__",
-    "eip_mcp.__main__",
-]
-disallow_untyped_defs = true
-disallow_incomplete_defs = true

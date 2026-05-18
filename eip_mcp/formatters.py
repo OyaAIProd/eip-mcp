@@ -67,7 +67,7 @@ def _parse_cpe_version(cpe: str | None) -> str | None:
     return f"{ver}:{update}" if update else ver
 
 
-def _summarize_products(products: list[dict]) -> list[str]:
+def _summarize_products(products: list[dict[str, Any]]) -> list[str]:
     """Group affected products by vendor/product, dedup exact CPE matches.
 
     Returns formatted lines ready for display.  Handles three cases:
@@ -77,7 +77,7 @@ def _summarize_products(products: list[dict]) -> list[str]:
     """
     from collections import OrderedDict
 
-    groups: OrderedDict[tuple[str, str], dict] = OrderedDict()
+    groups: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
 
     for p in products:
         vendor = _sanitize_untrusted_text(p.get("vendor") or "?", max_len=80)
@@ -203,7 +203,7 @@ _LLM_MOD: dict[str | None, float] = {
 }
 
 
-def _rank_exploit(e: dict) -> float:
+def _rank_exploit(e: dict[str, Any]) -> float:
     source = e.get("source", "")
     stars = e.get("github_stars") or 0
     rank = e.get("exploit_rank")
@@ -222,12 +222,12 @@ def _rank_exploit(e: dict) -> float:
     return base + _LLM_MOD.get(llm, 0) + (25 if e.get("has_code") else 0) + (50 if verified else 0)
 
 
-def _risk_verdict(exploit: dict) -> str | None:
+def _risk_verdict(exploit: dict[str, Any]) -> str | None:
     """Prefer the newer standalone backdoor verdict when present."""
     return exploit.get("llm_backdoor_verdict") or exploit.get("llm_classification")
 
 
-def _compact_risk_label(exploit: dict) -> str:
+def _compact_risk_label(exploit: dict[str, Any]) -> str:
     """Build a compact display label for exploit risk signals."""
     primary = exploit.get("llm_classification")
     backdoor = exploit.get("llm_backdoor_verdict")
@@ -236,7 +236,7 @@ def _compact_risk_label(exploit: dict) -> str:
     return backdoor or primary or ""
 
 
-def _vuln_signal_tags(item: dict) -> str:
+def _vuln_signal_tags(item: dict[str, Any]) -> str:
     """Surface exploitation and fixture signals added by newer API schemas."""
     tags: list[str] = []
     if item.get("is_test"):
@@ -259,7 +259,7 @@ def _vuln_signal_tags(item: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def format_search_results(data: dict) -> str:
+def format_search_results(data: dict[str, Any]) -> str:
     """Format search results into a text table."""
     total = data.get("total", 0)
     page = data.get("page", 1)
@@ -294,7 +294,7 @@ def format_search_results(data: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def format_vuln_detail(data: dict) -> str:
+def format_vuln_detail(data: dict[str, Any]) -> str:
     """Format full vulnerability detail as structured text."""
     cve = data.get("cve_id") or data.get("eip_id", "?")
     sev = (data.get("severity_label") or "unknown").upper()
@@ -429,7 +429,7 @@ def format_vuln_detail(data: dict) -> str:
     return _cap_output("\n".join(lines))
 
 
-def _format_exploit_groups(exploits: list[dict]) -> str:
+def _format_exploit_groups(exploits: list[dict[str, Any]]) -> str:
     """Group and rank exploits into display sections."""
     # Separate by category
     modules = []
@@ -513,7 +513,7 @@ def _format_exploit_groups(exploits: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def _append_analysis_summary(lines: list[str], exploit: dict, *, indent: int = 6) -> None:
+def _append_analysis_summary(lines: list[str], exploit: dict[str, Any], *, indent: int = 6) -> None:
     """Append a compact analysis summary line if LLM analysis is available."""
     analysis = exploit.get("llm_analysis")
     if not analysis:
@@ -543,7 +543,7 @@ def _append_analysis_summary(lines: list[str], exploit: dict, *, indent: int = 6
         lines.append(f"{pad}MITRE: {techniques}")
 
 
-def _append_trojan_detail(lines: list[str], exploit: dict, *, indent: int = 6) -> None:
+def _append_trojan_detail(lines: list[str], exploit: dict[str, Any], *, indent: int = 6) -> None:
     """Append detailed trojan analysis including deception indicators."""
     analysis = exploit.get("llm_backdoor_review") or exploit.get("llm_analysis")
     if not analysis:
@@ -570,7 +570,7 @@ def _append_trojan_detail(lines: list[str], exploit: dict, *, indent: int = 6) -
 # ---------------------------------------------------------------------------
 
 
-def format_nuclei_templates(templates: list[dict], *, header: bool = False) -> str:
+def format_nuclei_templates(templates: list[dict[str, Any]], *, header: bool = False) -> str:
     """Format Nuclei template info with dorks."""
     lines = []
     if header:
@@ -674,7 +674,7 @@ def _flatten_evidence(value: Any, *, max_entries: int) -> list[str]:
     return out
 
 
-def format_exploit_analysis(data: dict) -> str:
+def format_exploit_analysis(data: dict[str, Any]) -> str:
     """Format full LLM analysis for a single exploit."""
     eid = data.get("id", "?")
     source = _sanitize_untrusted_text(data.get("source", "?"), max_len=40)
@@ -843,7 +843,7 @@ def format_exploit_code(code: str, file_path: str) -> str:
     return f"File: {file_path}\n{banner}\n\n-----BEGIN EXPLOIT CODE-----\n{code}\n-----END EXPLOIT CODE-----"
 
 
-def format_exploit_files(files: list[dict], exploit_id: int) -> str:
+def format_exploit_files(files: list[dict[str, Any]], exploit_id: int) -> str:
     """Format file listing for an exploit."""
     if not files:
         return f"No code files found for exploit {exploit_id}."
@@ -860,7 +860,7 @@ def format_exploit_files(files: list[dict], exploit_id: int) -> str:
 # ---------------------------------------------------------------------------
 
 
-def format_stats(data: dict) -> str:
+def format_stats(data: dict[str, Any]) -> str:
     """Format platform statistics."""
     return (
         "Exploit Intelligence Platform Statistics:\n"
@@ -883,7 +883,7 @@ def format_stats(data: dict) -> str:
     )
 
 
-def format_health(data: dict) -> str:
+def format_health(data: dict[str, Any]) -> str:
     """Format health check response."""
     status = data.get("status", "unknown")
     db = data.get("database", "unknown")
@@ -901,7 +901,7 @@ def format_health(data: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def format_stack_audit(results: dict[str, dict]) -> str:
+def format_stack_audit(results: dict[str, dict[str, Any]]) -> str:
     """Format audit_stack results grouped by technology."""
     lines = [_UNTRUSTED_NOTICE, "", "STACK AUDIT RESULTS", "=" * 40, ""]
 
@@ -941,7 +941,7 @@ def format_stack_audit(results: dict[str, dict]) -> str:
     return "\n".join(lines)
 
 
-def format_finding(data: dict, target: str | None, notes: str | None) -> str:
+def format_finding(data: dict[str, Any], target: str | None, notes: str | None) -> str:
     """Format a pentest report finding from vulnerability data."""
     cve = data.get("cve_id") or data.get("eip_id", "?")
     title = data.get("title") or "Untitled Vulnerability"
@@ -1069,7 +1069,7 @@ def format_finding(data: dict, target: str | None, notes: str | None) -> str:
 # ---------------------------------------------------------------------------
 
 
-def format_exploit_search(data: dict) -> str:
+def format_exploit_search(data: dict[str, Any]) -> str:
     """Format exploit browse/search results with analysis data."""
     total = data.get("total", 0)
     page = data.get("page", 1)
@@ -1128,7 +1128,7 @@ def format_exploit_search(data: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def format_authors_list(data: dict) -> str:
+def format_authors_list(data: dict[str, Any]) -> str:
     """Format authors index."""
     total = data.get("total", 0)
     items = data.get("items", [])
@@ -1146,7 +1146,7 @@ def format_authors_list(data: dict) -> str:
     return "\n".join(lines)
 
 
-def format_author_detail(data: dict) -> str:
+def format_author_detail(data: dict[str, Any]) -> str:
     """Format author profile."""
     name = data.get("name", "?")
     handle = data.get("handle")
@@ -1186,7 +1186,7 @@ def format_author_detail(data: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def format_cwe_list(data: dict) -> str:
+def format_cwe_list(data: dict[str, Any]) -> str:
     """Format CWE index."""
     items = data.get("items", [])
     if not items:
@@ -1208,7 +1208,7 @@ def format_cwe_list(data: dict) -> str:
     return "\n".join(lines)
 
 
-def format_cwe_detail(data: dict) -> str:
+def format_cwe_detail(data: dict[str, Any]) -> str:
     """Format CWE detail."""
     lines = [
         _UNTRUSTED_NOTICE,
@@ -1238,7 +1238,7 @@ def format_cwe_detail(data: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def format_products_list(data: dict) -> str:
+def format_products_list(data: dict[str, Any]) -> str:
     """Format products for a vendor."""
     vendor = _sanitize_untrusted_text(data.get("vendor", "?"), max_len=120)
     items = data.get("items", [])
@@ -1254,7 +1254,7 @@ def format_products_list(data: dict) -> str:
     return "\n".join(lines)
 
 
-def format_vendors_list(data: dict) -> str:
+def format_vendors_list(data: dict[str, Any]) -> str:
     """Format vendors index."""
     items = data.get("items", [])
     if not items:
