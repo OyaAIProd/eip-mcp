@@ -35,7 +35,7 @@ def _install_fake_client(
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             pass
 
-        def __enter__(self) -> "_FakeClient":
+        def __enter__(self) -> _FakeClient:
             return self
 
         def __exit__(self, exc_type: object, exc: object, tb: object) -> bool:

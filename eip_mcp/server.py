@@ -27,10 +27,7 @@ from mcp import types
 from mcp.server.lowlevel import NotificationOptions, Server
 from mcp.server.models import InitializationOptions
 
-from eip_mcp import __version__
-from eip_mcp import api_client
-from eip_mcp import formatters
-from eip_mcp import validators
+from eip_mcp import __version__, api_client, formatters, validators
 from eip_mcp.validators import ValidationError
 
 logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
@@ -1048,38 +1045,38 @@ def _copy_bool_arg(args: dict[str, Any], params: dict[str, Any], key: str) -> No
 
 def _tool_search(args: dict) -> str:
     params: dict[str, Any] = {}
-    if "query" in args and args["query"]:
+    if args.get("query"):
         params["q"] = validators.validate_query(args["query"])
-    if "severity" in args and args["severity"]:
+    if args.get("severity"):
         params["severity"] = validators.validate_severity(args["severity"])
     _copy_bool_arg(args, params, "has_exploits")
     _copy_bool_arg(args, params, "is_kev")
     _copy_bool_arg(args, params, "any_exploited")
     _copy_bool_arg(args, params, "ransomware")
     _copy_bool_arg(args, params, "has_nuclei")
-    if "vendor" in args and args["vendor"]:
+    if args.get("vendor"):
         params["vendor"] = validators.validate_vendor(args["vendor"])
-    if "product" in args and args["product"]:
+    if args.get("product"):
         params["product"] = validators.validate_product(args["product"])
-    if "ecosystem" in args and args["ecosystem"]:
+    if args.get("ecosystem"):
         params["ecosystem"] = validators.validate_ecosystem(args["ecosystem"])
-    if "cwe" in args and args["cwe"]:
+    if args.get("cwe"):
         params["cwe"] = validators.validate_cwe(args["cwe"])
     if "min_cvss" in args and args["min_cvss"] is not None:
         params["min_cvss"] = validators.validate_cvss(args["min_cvss"])
     if "min_score" in args and args["min_score"] is not None:
         params["min_score"] = validators.validate_cvss(args["min_score"])
-    if "score_version" in args and args["score_version"]:
+    if args.get("score_version"):
         params["score_version"] = validators.validate_score_version(args["score_version"])
     if "min_epss" in args and args["min_epss"] is not None:
         params["min_epss"] = validators.validate_epss(args["min_epss"])
     if "year" in args and args["year"] is not None:
         params["year"] = validators.validate_year(args["year"])
-    if "date_from" in args and args["date_from"]:
+    if args.get("date_from"):
         params["date_from"] = validators.validate_date(args["date_from"])
-    if "date_to" in args and args["date_to"]:
+    if args.get("date_to"):
         params["date_to"] = validators.validate_date(args["date_to"])
-    if "sort" in args and args["sort"]:
+    if args.get("sort"):
         params["sort"] = validators.validate_sort(args["sort"])
     if "page" in args and args["page"] is not None:
         params["page"] = validators.validate_page(args["page"])
@@ -1224,8 +1221,10 @@ def _tool_list_authors(args: dict) -> str:
     if args.get("per_page") is not None:
         try:
             val = int(args["per_page"])
-        except (TypeError, ValueError):
-            raise ValidationError(f"per_page must be an integer, got: '{args['per_page']}'")
+        except (TypeError, ValueError) as exc:
+            raise ValidationError(
+                f"per_page must be an integer, got: '{args['per_page']}'"
+            ) from exc
         if val < 1 or val > 50:
             raise ValidationError(f"per_page must be 1-50, got: {val}")
         params["per_page"] = val
@@ -1397,7 +1396,7 @@ def _run_http_server(
         from mcp.server.transport_security import TransportSecuritySettings
         from starlette.applications import Starlette
         from starlette.middleware.cors import CORSMiddleware
-        from starlette.responses import JSONResponse, Response
+        from starlette.responses import JSONResponse
         from starlette.routing import Mount
         from starlette.types import Receive, Scope, Send
     except ImportError as exc:
@@ -1456,12 +1455,12 @@ def _run_http_server(
     # ------------------------------------------------------------------
     # Session manager
     # ------------------------------------------------------------------
-    sm_kwargs: dict[str, Any] = dict(
-        app=server,
-        json_response=False,
-        stateless=stateless,
-        security_settings=security_settings,
-    )
+    sm_kwargs: dict[str, Any] = {
+        "app": server,
+        "json_response": False,
+        "stateless": stateless,
+        "security_settings": security_settings,
+    }
     # session_idle_timeout was added in a later SDK release; use it when
     # available so stateful sessions auto-expire after 30 minutes of idle.
     import inspect

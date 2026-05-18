@@ -7,11 +7,10 @@ Outputs a timing report to justify (or not) caching, batching, or other optimiza
 Run: python3 test_mcp_timing.py [--base-url http://host:port/mcp/] [--rounds N]
 """
 
-import json
-import sys
-import time
-import statistics
 import argparse
+import json
+import statistics
+import time
 
 # ─── Config ───────────────────────────────────────────────────────────────
 
@@ -264,7 +263,6 @@ def print_report():
             if len(vals) == 2:
                 d1 = vals[0][1]
                 d2 = vals[1][1]
-                saving = d1 - d2 if d2 < d1 else 0
                 display = base.replace("dup:", "")
                 verdict = f"No speedup (both ~{(d1+d2)/2:.0f}ms)" if abs(d1-d2) < 50 else f"Δ={d2-d1:+.0f}ms"
                 print(f"    {display:<45} 1st: {d1:.0f}ms  2nd: {d2:.0f}ms  {verdict}")
@@ -280,7 +278,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=3, help="Number of rounds per tool")
     args = parser.parse_args()
 
-    print(f"EIP MCP Performance Profiler")
+    print("EIP MCP Performance Profiler")
     print(f"Target: {args.base_url}")
     print(f"Rounds: {args.rounds}")
     print("=" * 60)
