@@ -3,6 +3,7 @@
 - inputSchema must carry the constraints the validators enforce.
 - format_vuln_detail / format_finding must cap large responses.
 """
+
 from __future__ import annotations
 
 from eip_mcp import formatters
@@ -81,7 +82,7 @@ def test_search_exploits_enums_match_validator_allowlists() -> None:
 def test_cap_output_truncates_above_limit_and_appends_notice() -> None:
     """The safety-net helper: any string over the limit is cut at a line
     boundary and gets a TRUNCATED notice appended."""
-    payload = ("a really useful line of detail.\n" * 5000)  # ~155 KB
+    payload = "a really useful line of detail.\n" * 5000  # ~155 KB
     capped = formatters._cap_output(payload)
     assert len(capped) <= MAX_DETAIL_OUTPUT + 512
     assert "TRUNCATED" in capped
@@ -112,7 +113,9 @@ def test_format_vuln_detail_does_not_cap_normal_output() -> None:
             "description": "Command injection in GlobalProtect.",
             "exploits": [],
             "affected_products": [],
-            "references": [{"url": "https://security.paloaltonetworks.com/CVE-2024-3400", "type": "Vendor Advisory"}],
+            "references": [
+                {"url": "https://security.paloaltonetworks.com/CVE-2024-3400", "type": "Vendor Advisory"}
+            ],
             "alt_identifiers": [],
             "nuclei_templates": [],
         }

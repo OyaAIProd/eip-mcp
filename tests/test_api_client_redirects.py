@@ -74,7 +74,9 @@ def test_request_json_preserves_params_across_queryless_redirect(monkeypatch: py
     ]
 
 
-def test_request_json_does_not_duplicate_params_when_redirect_has_query(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_request_json_does_not_duplicate_params_when_redirect_has_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     params = {"q": "ignored"}
     calls: list[tuple[str, dict[str, Any] | None]] = []
     responses = [

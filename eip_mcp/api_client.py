@@ -133,9 +133,7 @@ def _request_json(path: str, *, params: dict[str, Any] | None = None) -> dict[st
                 redirects += 1
                 resp = c.get(url, params=_redirect_params(url, params))
         except httpx.RequestError as exc:
-            raise APIError(
-                0, f"Network error contacting API: {exc.__class__.__name__}"
-            ) from exc
+            raise APIError(0, f"Network error contacting API: {exc.__class__.__name__}") from exc
 
     return _handle(resp)
 
@@ -143,6 +141,7 @@ def _request_json(path: str, *, params: dict[str, Any] | None = None) -> dict[st
 # ---------------------------------------------------------------------------
 # API methods
 # ---------------------------------------------------------------------------
+
 
 def search_vulns(params: dict[str, Any]) -> dict[str, Any]:
     """Search vulnerabilities. Returns raw API response dict."""

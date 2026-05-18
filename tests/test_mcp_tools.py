@@ -162,18 +162,27 @@ def check(test_name, text, error, *assertions):
 
 # ─── Test suites ──────────────────────────────────────────────────────────
 
+
 def test_initialize(base_url):
     """Test MCP initialization."""
     print("\n=== INITIALIZATION ===")
-    result = _send("initialize", {
-        "protocolVersion": "2025-03-26",
-        "capabilities": {},
-        "clientInfo": {"name": "test-suite", "version": "1.0"},
-    }, base_url)
+    result = _send(
+        "initialize",
+        {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": {"name": "test-suite", "version": "1.0"},
+        },
+        base_url,
+    )
     ok = result and "serverInfo" in result
-    check("initialize", json.dumps(result or {}), None,
-          ("has serverInfo", ok),
-          ("version", bool(result.get("serverInfo", {}).get("version")) if result else False))
+    check(
+        "initialize",
+        json.dumps(result or {}),
+        None,
+        ("has serverInfo", ok),
+        ("version", bool(result.get("serverInfo", {}).get("version")) if result else False),
+    )
 
     # Send initialized notification
     _send("notifications/initialized", {}, base_url)
@@ -185,11 +194,15 @@ def test_list_tools(base_url):
     result = _send("tools/list", {}, base_url)
     tools = result.get("tools", []) if result else []
     names = [t["name"] for t in tools]
-    check("list_tools", json.dumps({"count": len(tools)}), None,
-          ("has >=16 tools", len(tools) >= 16),
-          ("has search_vulnerabilities", "search_vulnerabilities" in names),
-          ("has audit_stack", "audit_stack" in names),
-          ("has generate_finding", "generate_finding" in names))
+    check(
+        "list_tools",
+        json.dumps({"count": len(tools)}),
+        None,
+        ("has >=16 tools", len(tools) >= 16),
+        ("has search_vulnerabilities", "search_vulnerabilities" in names),
+        ("has audit_stack", "audit_stack" in names),
+        ("has generate_finding", "generate_finding" in names),
+    )
     return names
 
 
@@ -199,61 +212,92 @@ def test_search_vulnerabilities(base_url):
 
     # Basic text search
     text, err = call_tool("search_vulnerabilities", {"query": "log4j"}, base_url)
-    check("search_vulns: log4j", text, err,
-          ("found results", "Found" in (text or "")),
-          ("has CVE", "CVE-" in (text or "")))
+    check(
+        "search_vulns: log4j",
+        text,
+        err,
+        ("found results", "Found" in (text or "")),
+        ("has CVE", "CVE-" in (text or "")),
+    )
 
     # Severity filter
-    text, err = call_tool("search_vulnerabilities", {"severity": "critical", "has_exploits": True, "per_page": 5}, base_url)
-    check("search_vulns: critical+exploits", text, err,
-          ("found results", "Found" in (text or "")),
-          ("has CRITICAL", "CRITICAL" in (text or "")))
+    text, err = call_tool(
+        "search_vulnerabilities", {"severity": "critical", "has_exploits": True, "per_page": 5}, base_url
+    )
+    check(
+        "search_vulns: critical+exploits",
+        text,
+        err,
+        ("found results", "Found" in (text or "")),
+        ("has CRITICAL", "CRITICAL" in (text or "")),
+    )
 
     # Vendor filter
     text, err = call_tool("search_vulnerabilities", {"vendor": "fortinet", "is_kev": True}, base_url)
-    check("search_vulns: fortinet+kev", text, err,
-          ("found results", "Found" in (text or "")),
-          ("has KEV", "KEV" in (text or "")))
+    check(
+        "search_vulns: fortinet+kev",
+        text,
+        err,
+        ("found results", "Found" in (text or "")),
+        ("has KEV", "KEV" in (text or "")),
+    )
 
     # CVSS/EPSS thresholds
-    text, err = call_tool("search_vulnerabilities", {"min_cvss": 9.0, "min_epss": 0.9, "per_page": 3}, base_url)
-    check("search_vulns: high cvss+epss", text, err,
-          ("found results", "Found" in (text or "")))
+    text, err = call_tool(
+        "search_vulnerabilities", {"min_cvss": 9.0, "min_epss": 0.9, "per_page": 3}, base_url
+    )
+    check("search_vulns: high cvss+epss", text, err, ("found results", "Found" in (text or "")))
 
     # Ecosystem filter
-    text, err = call_tool("search_vulnerabilities", {"ecosystem": "npm", "has_exploits": True, "per_page": 3}, base_url)
-    check("search_vulns: npm ecosystem", text, err,
-          ("found results", "Found" in (text or "") or "No results" in (text or "")))
+    text, err = call_tool(
+        "search_vulnerabilities", {"ecosystem": "npm", "has_exploits": True, "per_page": 3}, base_url
+    )
+    check(
+        "search_vulns: npm ecosystem",
+        text,
+        err,
+        ("found results", "Found" in (text or "") or "No results" in (text or "")),
+    )
 
     # CWE filter
-    text, err = call_tool("search_vulnerabilities", {"cwe": "79", "severity": "high", "per_page": 3}, base_url)
-    check("search_vulns: CWE-79 XSS", text, err,
-          ("found results", "Found" in (text or "")))
+    text, err = call_tool(
+        "search_vulnerabilities", {"cwe": "79", "severity": "high", "per_page": 3}, base_url
+    )
+    check("search_vulns: CWE-79 XSS", text, err, ("found results", "Found" in (text or "")))
 
     # Sort + pagination
-    text, err = call_tool("search_vulnerabilities", {"vendor": "microsoft", "sort": "epss_desc", "page": 2, "per_page": 5}, base_url)
-    check("search_vulns: sort+page", text, err,
-          ("page 2", "page 2/" in (text or "")))
+    text, err = call_tool(
+        "search_vulnerabilities",
+        {"vendor": "microsoft", "sort": "epss_desc", "page": 2, "per_page": 5},
+        base_url,
+    )
+    check("search_vulns: sort+page", text, err, ("page 2", "page 2/" in (text or "")))
 
     # Year filter
-    text, err = call_tool("search_vulnerabilities", {"year": 2024, "severity": "critical", "per_page": 3}, base_url)
-    check("search_vulns: year 2024", text, err,
-          ("found results", "Found" in (text or "")))
+    text, err = call_tool(
+        "search_vulnerabilities", {"year": 2024, "severity": "critical", "per_page": 3}, base_url
+    )
+    check("search_vulns: year 2024", text, err, ("found results", "Found" in (text or "")))
 
     # Date range
-    text, err = call_tool("search_vulnerabilities", {"date_from": "2025-01-01", "date_to": "2025-06-30", "has_exploits": True, "per_page": 3}, base_url)
-    check("search_vulns: date range", text, err,
-          ("found results", "Found" in (text or "")))
+    text, err = call_tool(
+        "search_vulnerabilities",
+        {"date_from": "2025-01-01", "date_to": "2025-06-30", "has_exploits": True, "per_page": 3},
+        base_url,
+    )
+    check("search_vulns: date range", text, err, ("found results", "Found" in (text or "")))
 
     # Nuclei filter
-    text, err = call_tool("search_vulnerabilities", {"has_nuclei": True, "severity": "critical", "per_page": 3}, base_url)
-    check("search_vulns: nuclei templates", text, err,
-          ("found results", "Found" in (text or "")))
+    text, err = call_tool(
+        "search_vulnerabilities", {"has_nuclei": True, "severity": "critical", "per_page": 3}, base_url
+    )
+    check("search_vulns: nuclei templates", text, err, ("found results", "Found" in (text or "")))
 
     # Product filter
-    text, err = call_tool("search_vulnerabilities", {"vendor": "apache", "product": "http_server", "per_page": 3}, base_url)
-    check("search_vulns: apache/http_server", text, err,
-          ("found results", "Found" in (text or "")))
+    text, err = call_tool(
+        "search_vulnerabilities", {"vendor": "apache", "product": "http_server", "per_page": 3}, base_url
+    )
+    check("search_vulns: apache/http_server", text, err, ("found results", "Found" in (text or "")))
 
 
 def test_get_vulnerability(base_url):
@@ -262,23 +306,30 @@ def test_get_vulnerability(base_url):
 
     # Well-known CVE
     text, err = call_tool("get_vulnerability", {"cve_id": "CVE-2024-3400"}, base_url)
-    check("get_vuln: CVE-2024-3400", text, err,
-          ("has title", "Title:" in (text or "")),
-          ("has CVSS", "CVSS:" in (text or "")),
-          ("has DESCRIPTION", "DESCRIPTION:" in (text or "")),
-          ("has EXPLOITS", "EXPLOITS" in (text or "")),
-          ("is critical", "CRITICAL" in (text or "")))
+    check(
+        "get_vuln: CVE-2024-3400",
+        text,
+        err,
+        ("has title", "Title:" in (text or "")),
+        ("has CVSS", "CVSS:" in (text or "")),
+        ("has DESCRIPTION", "DESCRIPTION:" in (text or "")),
+        ("has EXPLOITS", "EXPLOITS" in (text or "")),
+        ("is critical", "CRITICAL" in (text or "")),
+    )
 
     # Log4Shell
     text, err = call_tool("get_vulnerability", {"cve_id": "CVE-2021-44228"}, base_url)
-    check("get_vuln: log4shell", text, err,
-          ("has KEV", "KEV" in (text or "")),
-          ("has EPSS", "EPSS:" in (text or "")))
+    check(
+        "get_vuln: log4shell",
+        text,
+        err,
+        ("has KEV", "KEV" in (text or "")),
+        ("has EPSS", "EPSS:" in (text or "")),
+    )
 
     # A recent CVE
     text, err = call_tool("get_vulnerability", {"cve_id": "CVE-2024-21887"}, base_url)
-    check("get_vuln: CVE-2024-21887 (Ivanti)", text, err,
-          ("has data", "Title:" in (text or "")))
+    check("get_vuln: CVE-2024-21887 (Ivanti)", text, err, ("has data", "Title:" in (text or "")))
 
 
 def test_get_exploit_code(base_url):
@@ -286,17 +337,24 @@ def test_get_exploit_code(base_url):
     print("\n=== GET EXPLOIT CODE ===")
 
     # First find an exploit for a known CVE
-    text, err = call_tool("search_exploits", {"cve": "CVE-2024-3400", "has_code": True, "per_page": 3}, base_url)
+    text, err = call_tool(
+        "search_exploits", {"cve": "CVE-2024-3400", "has_code": True, "per_page": 3}, base_url
+    )
     if text and "[id=" in text:
         # Extract first exploit ID
         import re
-        match = re.search(r'\[id=(\d+)\]', text)
+
+        match = re.search(r"\[id=(\d+)\]", text)
         if match:
             eid = int(match.group(1))
             text2, err2 = call_tool("get_exploit_code", {"exploit_id": eid}, base_url)
-            check(f"get_code: exploit {eid}", text2, err2,
-                  ("has content", len(text2 or "") > 50),
-                  ("has file path", "File:" in (text2 or "")))
+            check(
+                f"get_code: exploit {eid}",
+                text2,
+                err2,
+                ("has content", len(text2 or "") > 50),
+                ("has file path", "File:" in (text2 or "")),
+            )
         else:
             check("get_code: parse id", text, "Could not parse exploit ID")
     else:
@@ -308,14 +366,22 @@ def test_get_nuclei_templates(base_url):
     print("\n=== GET NUCLEI TEMPLATES ===")
 
     text, err = call_tool("get_nuclei_templates", {"cve_id": "CVE-2024-3400"}, base_url)
-    check("nuclei: CVE-2024-3400", text, err,
-          ("has template", "Template:" in (text or "")),
-          ("has nuclei cmd", "nuclei -t" in (text or "")))
+    check(
+        "nuclei: CVE-2024-3400",
+        text,
+        err,
+        ("has template", "Template:" in (text or "")),
+        ("has nuclei cmd", "nuclei -t" in (text or "")),
+    )
 
     # Try one that might have dorks
     text, err = call_tool("get_nuclei_templates", {"cve_id": "CVE-2024-27198"}, base_url)
-    check("nuclei: CVE-2024-27198 (TeamCity)", text, err,
-          ("has template or none", "Template:" in (text or "") or "No Nuclei" in (text or "")))
+    check(
+        "nuclei: CVE-2024-27198 (TeamCity)",
+        text,
+        err,
+        ("has template or none", "Template:" in (text or "") or "No Nuclei" in (text or "")),
+    )
 
 
 def test_search_exploits(base_url):
@@ -324,49 +390,56 @@ def test_search_exploits(base_url):
 
     # By source
     text, err = call_tool("search_exploits", {"source": "metasploit", "per_page": 5}, base_url)
-    check("exploits: metasploit", text, err,
-          ("found results", "Found" in (text or "")),
-          ("has metasploit", "metasploit" in (text or "").lower()))
+    check(
+        "exploits: metasploit",
+        text,
+        err,
+        ("found results", "Found" in (text or "")),
+        ("has metasploit", "metasploit" in (text or "").lower()),
+    )
 
     # By language
     text, err = call_tool("search_exploits", {"language": "python", "per_page": 5}, base_url)
-    check("exploits: python", text, err,
-          ("found results", "Found" in (text or "")))
+    check("exploits: python", text, err, ("found results", "Found" in (text or "")))
 
     # Trojan detection
     text, err = call_tool("search_exploits", {"llm_classification": "trojan", "per_page": 3}, base_url)
-    check("exploits: trojans", text, err,
-          ("found or none", "Found" in (text or "") or "No exploits" in (text or "")))
+    check(
+        "exploits: trojans",
+        text,
+        err,
+        ("found or none", "Found" in (text or "") or "No exploits" in (text or "")),
+    )
 
     # AI analysis filters
-    text, err = call_tool("search_exploits", {"attack_type": "RCE", "reliability": "reliable", "per_page": 5}, base_url)
-    check("exploits: reliable RCE", text, err,
-          ("found results", "Found" in (text or "")))
+    text, err = call_tool(
+        "search_exploits", {"attack_type": "RCE", "reliability": "reliable", "per_page": 5}, base_url
+    )
+    check("exploits: reliable RCE", text, err, ("found results", "Found" in (text or "")))
 
     # By vendor
     text, err = call_tool("search_exploits", {"vendor": "fortinet", "per_page": 5}, base_url)
-    check("exploits: fortinet vendor", text, err,
-          ("found results", "Found" in (text or "")))
+    check("exploits: fortinet vendor", text, err, ("found results", "Found" in (text or "")))
 
     # By CVE
     text, err = call_tool("search_exploits", {"cve": "CVE-2024-3400", "per_page": 5}, base_url)
-    check("exploits: by CVE", text, err,
-          ("found results", "Found" in (text or "")))
+    check("exploits: by CVE", text, err, ("found results", "Found" in (text or "")))
 
     # By author
     text, err = call_tool("search_exploits", {"author": "Chocapikk", "per_page": 5}, base_url)
-    check("exploits: by author", text, err,
-          ("response", (text or "") != ""))
+    check("exploits: by author", text, err, ("response", (text or "") != ""))
 
     # Complexity filter
-    text, err = call_tool("search_exploits", {"complexity": "trivial", "attack_type": "RCE", "per_page": 3}, base_url)
-    check("exploits: trivial RCE", text, err,
-          ("found or none", (text or "") != ""))
+    text, err = call_tool(
+        "search_exploits", {"complexity": "trivial", "attack_type": "RCE", "per_page": 3}, base_url
+    )
+    check("exploits: trivial RCE", text, err, ("found or none", (text or "") != ""))
 
     # Stars filter
-    text, err = call_tool("search_exploits", {"min_stars": 100, "sort": "stars_desc", "per_page": 5}, base_url)
-    check("exploits: popular (100+ stars)", text, err,
-          ("found results", "Found" in (text or "")))
+    text, err = call_tool(
+        "search_exploits", {"min_stars": 100, "sort": "stars_desc", "per_page": 5}, base_url
+    )
+    check("exploits: popular (100+ stars)", text, err, ("found results", "Found" in (text or "")))
 
 
 def test_list_authors(base_url):
@@ -374,14 +447,17 @@ def test_list_authors(base_url):
     print("\n=== LIST AUTHORS ===")
 
     text, err = call_tool("list_authors", {"per_page": 10}, base_url)
-    check("authors: list", text, err,
-          ("has authors", "Exploit Authors" in (text or "")),
-          ("has exploit count", "exploits" in (text or "")))
+    check(
+        "authors: list",
+        text,
+        err,
+        ("has authors", "Exploit Authors" in (text or "")),
+        ("has exploit count", "exploits" in (text or "")),
+    )
 
     # Page 2
     text, err = call_tool("list_authors", {"page": 2, "per_page": 10}, base_url)
-    check("authors: page 2", text, err,
-          ("has authors", "Exploit Authors" in (text or "")))
+    check("authors: page 2", text, err, ("has authors", "Exploit Authors" in (text or "")))
 
 
 def test_get_author(base_url):
@@ -389,9 +465,13 @@ def test_get_author(base_url):
     print("\n=== GET AUTHOR ===")
 
     text, err = call_tool("get_author", {"author_name": "Chocapikk"}, base_url)
-    check("author: Chocapikk", text, err,
-          ("has author", "Author:" in (text or "")),
-          ("has exploits", "Exploits:" in (text or "")))
+    check(
+        "author: Chocapikk",
+        text,
+        err,
+        ("has author", "Author:" in (text or "")),
+        ("has exploits", "Exploits:" in (text or "")),
+    )
 
 
 def test_list_cwes(base_url):
@@ -399,9 +479,13 @@ def test_list_cwes(base_url):
     print("\n=== LIST CWES ===")
 
     text, err = call_tool("list_cwes", {}, base_url)
-    check("cwes: list", text, err,
-          ("has CWE data", "CWE Categories" in (text or "")),
-          ("has CWE-79", "CWE-79" in (text or "")))
+    check(
+        "cwes: list",
+        text,
+        err,
+        ("has CWE data", "CWE Categories" in (text or "")),
+        ("has CWE-79", "CWE-79" in (text or "")),
+    )
 
 
 def test_get_cwe(base_url):
@@ -409,14 +493,17 @@ def test_get_cwe(base_url):
     print("\n=== GET CWE ===")
 
     text, err = call_tool("get_cwe", {"cwe_id": "CWE-79"}, base_url)
-    check("cwe: CWE-79", text, err,
-          ("has name", "CWE-79:" in (text or "")),
-          ("has vuln count", "Vulnerabilities:" in (text or "")))
+    check(
+        "cwe: CWE-79",
+        text,
+        err,
+        ("has name", "CWE-79:" in (text or "")),
+        ("has vuln count", "Vulnerabilities:" in (text or "")),
+    )
 
     # Numeric form
     text, err = call_tool("get_cwe", {"cwe_id": "89"}, base_url)
-    check("cwe: 89 (numeric)", text, err,
-          ("has SQL injection", "CWE-89:" in (text or "")))
+    check("cwe: 89 (numeric)", text, err, ("has SQL injection", "CWE-89:" in (text or "")))
 
 
 def test_list_vendors(base_url):
@@ -424,9 +511,13 @@ def test_list_vendors(base_url):
     print("\n=== LIST VENDORS ===")
 
     text, err = call_tool("list_vendors", {}, base_url)
-    check("vendors: list", text, err,
-          ("has vendors", "Top Vendors" in (text or "")),
-          ("has microsoft", "microsoft" in (text or "").lower()))
+    check(
+        "vendors: list",
+        text,
+        err,
+        ("has vendors", "Top Vendors" in (text or "")),
+        ("has microsoft", "microsoft" in (text or "").lower()),
+    )
 
 
 def test_list_products(base_url):
@@ -434,13 +525,16 @@ def test_list_products(base_url):
     print("\n=== LIST PRODUCTS ===")
 
     text, err = call_tool("list_products", {"vendor": "microsoft"}, base_url)
-    check("products: microsoft", text, err,
-          ("has products", "Products for" in (text or "")),
-          ("has windows", "windows" in (text or "").lower()))
+    check(
+        "products: microsoft",
+        text,
+        err,
+        ("has products", "Products for" in (text or "")),
+        ("has windows", "windows" in (text or "").lower()),
+    )
 
     text, err = call_tool("list_products", {"vendor": "fortinet"}, base_url)
-    check("products: fortinet", text, err,
-          ("has products", "Products for" in (text or "")))
+    check("products: fortinet", text, err, ("has products", "Products for" in (text or "")))
 
 
 def test_lookup_alt_id(base_url):
@@ -448,12 +542,15 @@ def test_lookup_alt_id(base_url):
     print("\n=== LOOKUP ALT ID ===")
 
     text, err = call_tool("lookup_alt_id", {"alt_id": "EDB-48537"}, base_url)
-    check("lookup: EDB-48537", text, err,
-          ("has CVE or not found", "CVE-" in (text or "") or "No CVE" in (text or "")))
+    check(
+        "lookup: EDB-48537",
+        text,
+        err,
+        ("has CVE or not found", "CVE-" in (text or "") or "No CVE" in (text or "")),
+    )
 
     text, err = call_tool("lookup_alt_id", {"alt_id": "GHSA-jfh8-c2jp-5v3q"}, base_url)
-    check("lookup: GHSA", text, err,
-          ("response", (text or "") != ""))
+    check("lookup: GHSA", text, err, ("response", (text or "") != ""))
 
 
 def test_audit_stack(base_url):
@@ -461,38 +558,48 @@ def test_audit_stack(base_url):
     print("\n=== AUDIT STACK ===")
 
     text, err = call_tool("audit_stack", {"technologies": "nginx, postgresql, node.js"}, base_url)
-    check("audit: nginx,pg,node", text, err,
-          ("has header", "STACK AUDIT" in (text or "")),
-          ("has nginx", "NGINX" in (text or "")),
-          ("has postgresql", "POSTGRESQL" in (text or "")))
+    check(
+        "audit: nginx,pg,node",
+        text,
+        err,
+        ("has header", "STACK AUDIT" in (text or "")),
+        ("has nginx", "NGINX" in (text or "")),
+        ("has postgresql", "POSTGRESQL" in (text or "")),
+    )
 
     # Single tech
     text, err = call_tool("audit_stack", {"technologies": "apache"}, base_url)
-    check("audit: apache", text, err,
-          ("has results", "STACK AUDIT" in (text or "")))
+    check("audit: apache", text, err, ("has results", "STACK AUDIT" in (text or "")))
 
 
 def test_generate_finding(base_url):
     """Test pentest finding generation."""
     print("\n=== GENERATE FINDING ===")
 
-    text, err = call_tool("generate_finding", {
-        "cve_id": "CVE-2024-3400",
-        "target": "fw.corp.example.com",
-        "notes": "Confirmed RCE via GlobalProtect gateway during external assessment",
-    }, base_url)
-    check("finding: CVE-2024-3400", text, err,
-          ("has markdown header", "# CVE-2024-3400" in (text or "")),
-          ("has severity", "Severity:" in (text or "")),
-          ("has CVSS", "CVSS" in (text or "")),
-          ("has target", "fw.corp.example.com" in (text or "")),
-          ("has notes", "Tester Notes" in (text or "")),
-          ("has exploit section", "Exploit Availability" in (text or "")))
+    text, err = call_tool(
+        "generate_finding",
+        {
+            "cve_id": "CVE-2024-3400",
+            "target": "fw.corp.example.com",
+            "notes": "Confirmed RCE via GlobalProtect gateway during external assessment",
+        },
+        base_url,
+    )
+    check(
+        "finding: CVE-2024-3400",
+        text,
+        err,
+        ("has markdown header", "# CVE-2024-3400" in (text or "")),
+        ("has severity", "Severity:" in (text or "")),
+        ("has CVSS", "CVSS" in (text or "")),
+        ("has target", "fw.corp.example.com" in (text or "")),
+        ("has notes", "Tester Notes" in (text or "")),
+        ("has exploit section", "Exploit Availability" in (text or "")),
+    )
 
     # Without target/notes
     text, err = call_tool("generate_finding", {"cve_id": "CVE-2021-44228"}, base_url)
-    check("finding: log4shell (minimal)", text, err,
-          ("has markdown", "# CVE-2021-44228" in (text or "")))
+    check("finding: log4shell (minimal)", text, err, ("has markdown", "# CVE-2021-44228" in (text or "")))
 
 
 def test_platform_stats(base_url):
@@ -500,10 +607,14 @@ def test_platform_stats(base_url):
     print("\n=== PLATFORM STATS ===")
 
     text, err = call_tool("get_platform_stats", {}, base_url)
-    check("stats", text, err,
-          ("has title", "Exploit Intelligence Platform" in (text or "")),
-          ("has vuln count", "Total Vulnerabilities:" in (text or "")),
-          ("has exploit count", "Total Exploits:" in (text or "")))
+    check(
+        "stats",
+        text,
+        err,
+        ("has title", "Exploit Intelligence Platform" in (text or "")),
+        ("has vuln count", "Total Vulnerabilities:" in (text or "")),
+        ("has exploit count", "Total Exploits:" in (text or "")),
+    )
 
 
 def test_check_health(base_url):
@@ -511,13 +622,18 @@ def test_check_health(base_url):
     print("\n=== CHECK HEALTH ===")
 
     text, err = call_tool("check_health", {}, base_url)
-    check("health", text, err,
-          ("has status", "API Status:" in (text or "")),
-          ("healthy", "healthy" in (text or "").lower() or "ok" in (text or "").lower()),
-          ("has sources", "Ingestion Sources:" in (text or "")))
+    check(
+        "health",
+        text,
+        err,
+        ("has status", "API Status:" in (text or "")),
+        ("healthy", "healthy" in (text or "").lower() or "ok" in (text or "").lower()),
+        ("has sources", "Ingestion Sources:" in (text or "")),
+    )
 
 
 # ─── Validation / Error tests ────────────────────────────────────────────
+
 
 def test_validation_errors(base_url):
     """Test input validation rejects bad input."""
@@ -525,7 +641,7 @@ def test_validation_errors(base_url):
 
     def check_err(name, text, err, *keywords):
         """Validation tests expect an error. Check that error contains keywords."""
-        combined = (err or text or "")
+        combined = err or text or ""
         found = any(kw.lower() in combined.lower() for kw in keywords)
         global _pass, _fail
         if found:
@@ -580,7 +696,9 @@ def test_validation_errors(base_url):
     check_err("error: unknown tool", text, err, "Unknown", "error", "not found")
 
     # Invalid ecosystem
-    text, err = call_tool("search_vulnerabilities", {"ecosystem": "fake_ecosystem", "query": "test"}, base_url)
+    text, err = call_tool(
+        "search_vulnerabilities", {"ecosystem": "fake_ecosystem", "query": "test"}, base_url
+    )
     check_err("validation: bad ecosystem", text, err, "Invalid", "Validation", "not one of")
 
     # Too many technologies
@@ -614,41 +732,40 @@ def test_edge_cases(base_url):
 
     # Unicode in query
     text, err = call_tool("search_vulnerabilities", {"query": "apache \u2014 httpd"}, base_url)
-    check("edge: unicode dash in query", text, err,
-          ("handled", text is not None))
+    check("edge: unicode dash in query", text, err, ("handled", text is not None))
 
     # Unicode dashes in CVE ID
     text, err = call_tool("get_vulnerability", {"cve_id": "CVE\u20132024\u20133400"}, base_url)
-    check("edge: unicode dashes in CVE", text, err,
-          ("normalized", "CVE-2024-3400" in (text or "") or "Title:" in (text or "")))
+    check(
+        "edge: unicode dashes in CVE",
+        text,
+        err,
+        ("normalized", "CVE-2024-3400" in (text or "") or "Title:" in (text or "")),
+    )
 
     # Case insensitive CVE
     text, err = call_tool("get_vulnerability", {"cve_id": "cve-2024-3400"}, base_url)
-    check("edge: lowercase CVE", text, err,
-          ("normalized", "Title:" in (text or "")))
+    check("edge: lowercase CVE", text, err, ("normalized", "Title:" in (text or "")))
 
     # CWE with prefix
     text, err = call_tool("get_cwe", {"cwe_id": "CWE-79"}, base_url)
-    check("edge: CWE-79 with prefix", text, err,
-          ("works", "CWE-79:" in (text or "")))
+    check("edge: CWE-79 with prefix", text, err, ("works", "CWE-79:" in (text or "")))
 
     # Max per_page (25)
     text, err = call_tool("search_vulnerabilities", {"query": "apache", "per_page": 25}, base_url)
-    check("edge: max per_page=25", text, err,
-          ("works", "Found" in (text or "")))
+    check("edge: max per_page=25", text, err, ("works", "Found" in (text or "")))
 
     # Page 1 explicitly
     text, err = call_tool("search_vulnerabilities", {"query": "apache", "page": 1}, base_url)
-    check("edge: explicit page 1", text, err,
-          ("works", "page 1/" in (text or "")))
+    check("edge: explicit page 1", text, err, ("works", "page 1/" in (text or "")))
 
     # Audit with single tech that has spaces
     text, err = call_tool("audit_stack", {"technologies": "node.js"}, base_url)
-    check("edge: tech with dots", text, err,
-          ("works", "STACK AUDIT" in (text or "")))
+    check("edge: tech with dots", text, err, ("works", "STACK AUDIT" in (text or "")))
 
 
 # ─── Prompt tests ─────────────────────────────────────────────────────────
+
 
 def test_list_prompts(base_url):
     """Test prompt listing."""
@@ -656,14 +773,18 @@ def test_list_prompts(base_url):
     result = _send("prompts/list", {}, base_url)
     prompts = result.get("prompts", []) if result else []
     names = [p["name"] for p in prompts]
-    check("list_prompts", json.dumps({"count": len(prompts)}), None,
-          ("has 6 prompts", len(prompts) == 6),
-          ("has investigate-cve", "investigate-cve" in names),
-          ("has audit-stack", "audit-stack" in names),
-          ("has pentest-finding", "pentest-finding" in names),
-          ("has threat-landscape", "threat-landscape" in names),
-          ("has exploit-analysis", "exploit-analysis" in names),
-          ("has trending-threats", "trending-threats" in names))
+    check(
+        "list_prompts",
+        json.dumps({"count": len(prompts)}),
+        None,
+        ("has 6 prompts", len(prompts) == 6),
+        ("has investigate-cve", "investigate-cve" in names),
+        ("has audit-stack", "audit-stack" in names),
+        ("has pentest-finding", "pentest-finding" in names),
+        ("has threat-landscape", "threat-landscape" in names),
+        ("has exploit-analysis", "exploit-analysis" in names),
+        ("has trending-threats", "trending-threats" in names),
+    )
 
 
 def test_get_prompt(base_url):
@@ -671,67 +792,111 @@ def test_get_prompt(base_url):
     print("\n=== GET PROMPT ===")
 
     # investigate-cve
-    result = _send("prompts/get", {"name": "investigate-cve", "arguments": {"cve_id": "CVE-2024-3400"}}, base_url)
+    result = _send(
+        "prompts/get", {"name": "investigate-cve", "arguments": {"cve_id": "CVE-2024-3400"}}, base_url
+    )
     msgs = result.get("messages", []) if result else []
     text = msgs[0]["content"]["text"] if msgs else ""
-    check("prompt: investigate-cve", text, None,
-          ("has CVE", "CVE-2024-3400" in text),
-          ("has workflow", "get_vulnerability" in text),
-          ("has nuclei step", "get_nuclei_templates" in text))
+    check(
+        "prompt: investigate-cve",
+        text,
+        None,
+        ("has CVE", "CVE-2024-3400" in text),
+        ("has workflow", "get_vulnerability" in text),
+        ("has nuclei step", "get_nuclei_templates" in text),
+    )
 
     # audit-stack
-    result = _send("prompts/get", {"name": "audit-stack", "arguments": {"technologies": "nginx, postgresql"}}, base_url)
+    result = _send(
+        "prompts/get", {"name": "audit-stack", "arguments": {"technologies": "nginx, postgresql"}}, base_url
+    )
     msgs = result.get("messages", []) if result else []
     text = msgs[0]["content"]["text"] if msgs else ""
-    check("prompt: audit-stack", text, None,
-          ("has techs", "nginx, postgresql" in text),
-          ("has audit_stack call", "audit_stack" in text))
+    check(
+        "prompt: audit-stack",
+        text,
+        None,
+        ("has techs", "nginx, postgresql" in text),
+        ("has audit_stack call", "audit_stack" in text),
+    )
 
     # pentest-finding with optional args
-    result = _send("prompts/get", {"name": "pentest-finding", "arguments": {
-        "cve_id": "CVE-2024-3400", "target": "fw.example.com", "notes": "Confirmed RCE"
-    }}, base_url)
+    result = _send(
+        "prompts/get",
+        {
+            "name": "pentest-finding",
+            "arguments": {"cve_id": "CVE-2024-3400", "target": "fw.example.com", "notes": "Confirmed RCE"},
+        },
+        base_url,
+    )
     msgs = result.get("messages", []) if result else []
     text = msgs[0]["content"]["text"] if msgs else ""
-    check("prompt: pentest-finding", text, None,
-          ("has CVE", "CVE-2024-3400" in text),
-          ("has target", "fw.example.com" in text),
-          ("has notes", "Confirmed RCE" in text))
+    check(
+        "prompt: pentest-finding",
+        text,
+        None,
+        ("has CVE", "CVE-2024-3400" in text),
+        ("has target", "fw.example.com" in text),
+        ("has notes", "Confirmed RCE" in text),
+    )
 
     # threat-landscape
     result = _send("prompts/get", {"name": "threat-landscape", "arguments": {"vendor": "fortinet"}}, base_url)
     msgs = result.get("messages", []) if result else []
     text = msgs[0]["content"]["text"] if msgs else ""
-    check("prompt: threat-landscape", text, None,
-          ("has vendor", "fortinet" in text),
-          ("has list_products", "list_products" in text))
+    check(
+        "prompt: threat-landscape",
+        text,
+        None,
+        ("has vendor", "fortinet" in text),
+        ("has list_products", "list_products" in text),
+    )
 
     # exploit-analysis
-    result = _send("prompts/get", {"name": "exploit-analysis", "arguments": {"exploit_id": "12345"}}, base_url)
+    result = _send(
+        "prompts/get", {"name": "exploit-analysis", "arguments": {"exploit_id": "12345"}}, base_url
+    )
     msgs = result.get("messages", []) if result else []
     text = msgs[0]["content"]["text"] if msgs else ""
-    check("prompt: exploit-analysis", text, None,
-          ("has exploit_id", "12345" in text),
-          ("has safety check", "trojan" in text.lower()))
+    check(
+        "prompt: exploit-analysis",
+        text,
+        None,
+        ("has exploit_id", "12345" in text),
+        ("has safety check", "trojan" in text.lower()),
+    )
 
     # trending-threats with defaults
     result = _send("prompts/get", {"name": "trending-threats", "arguments": {}}, base_url)
     msgs = result.get("messages", []) if result else []
     text = msgs[0]["content"]["text"] if msgs else ""
-    check("prompt: trending-threats (defaults)", text, None,
-          ("has days default", "7 days" in text),
-          ("has exploited focus", "exploited" in text.lower()))
+    check(
+        "prompt: trending-threats (defaults)",
+        text,
+        None,
+        ("has days default", "7 days" in text),
+        ("has exploited focus", "exploited" in text.lower()),
+    )
 
     # trending-threats with custom args
-    result = _send("prompts/get", {"name": "trending-threats", "arguments": {"days": "30", "focus": "ransomware"}}, base_url)
+    result = _send(
+        "prompts/get",
+        {"name": "trending-threats", "arguments": {"days": "30", "focus": "ransomware"}},
+        base_url,
+    )
     msgs = result.get("messages", []) if result else []
     text = msgs[0]["content"]["text"] if msgs else ""
-    check("prompt: trending-threats (custom)", text, None,
-          ("has 30 days", "30 days" in text),
-          ("has ransomware", "ransomware" in text.lower()))
+    check(
+        "prompt: trending-threats (custom)",
+        text,
+        None,
+        ("has 30 days", "30 days" in text),
+        ("has ransomware", "ransomware" in text.lower()),
+    )
 
 
 # ─── Main ─────────────────────────────────────────────────────────────────
+
 
 def main():
     parser = argparse.ArgumentParser()

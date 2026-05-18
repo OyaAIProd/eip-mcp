@@ -1,4 +1,23 @@
-.PHONY: release tag-release build clean check deb pypi pypi-release upload-repo
+.PHONY: release tag-release build clean check deb pypi pypi-release upload-repo fmt fmt-check lint
+
+# ── Code formatting ─────────────────────────────────────────────────────────
+#   make fmt        — auto-format eip_mcp/, tests/, scripts/ with ruff
+#   make fmt-check  — fail if any file is not formatted (CI-friendly)
+#   make lint       — run ruff lint over the project
+fmt:
+	$(call require,ruff,pip install -e ".[dev]" or pip install ruff)
+	@echo "--- Formatting Python sources with ruff"
+	ruff format eip_mcp tests scripts
+
+fmt-check:
+	$(call require,ruff,pip install -e ".[dev]" or pip install ruff)
+	@echo "--- Checking Python formatting with ruff"
+	ruff format --check eip_mcp tests scripts
+
+lint:
+	$(call require,ruff,pip install -e ".[dev]" or pip install ruff)
+	@echo "--- Linting Python sources with ruff"
+	ruff check eip_mcp tests scripts
 
 # ── Dependency checks ────────────────────────────────────────────────────────
 require = $(if $(shell command -v $(1) 2>/dev/null),,$(error "$(1)" not found. $(2)))
