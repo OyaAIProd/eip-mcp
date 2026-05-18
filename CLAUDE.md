@@ -118,6 +118,32 @@ Naming is enforced by ruff's pep8-naming ruleset (`N`) — `ruff check eip_mcp t
 | Tests | `tests/test_<area>.py` with `test_<behavior>` functions | `tests/test_mcp_tools.py::test_search_vulnerabilities_returns_results` |
 | Branches | `EXP-<issue-id>[-short-slug]` | `EXP-readiness-naming` |
 
+### Cyclomatic Complexity
+
+Per-function cyclomatic complexity is capped at **15** via ruff's `C90`
+(mccabe) ruleset — `ruff check eip_mcp tests scripts` fails CI when a
+function exceeds it.  Tests are exempt (diagnostic report helpers like
+`print_report` are linear render code; see the `C901` entry in
+`[tool.ruff.lint.per-file-ignores]`).
+
+When a function grows past the threshold:
+
+1. Look for **independent rendering sections** (e.g. each `if section:
+   lines.append(...)` block) and lift them into named `_section_lines()`
+   helpers that return `list[str]`.
+2. Look for **repeated `if args.get(X): params[X] = validate_X(args[X])`
+   patterns** and drive them with a declarative spec + a shared
+   `_apply_field_spec()` helper (see `_VULN_SEARCH_FIELDS` and
+   `_EXPLOIT_SEARCH_FIELDS` in `server.py`).
+3. Look for **dispatch chains** and replace them with a lookup table
+   (see `_TOOLS_WITH_ARGS` / `_TOOLS_NO_ARGS` and `_dispatch()` in
+   `server.py`).
+
+Inner functions and inner classes contribute to the enclosing
+function's complexity — prefer module-level helpers and middleware
+classes over nested definitions when the parent function is close to
+the cap.
+
 ### Running Tests
 
 Default regression tests:

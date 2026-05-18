@@ -10,6 +10,7 @@ import json
 import math
 import re
 import unicodedata
+from collections.abc import Callable
 from typing import Any
 
 from eip_mcp.validators import MAX_CODE_SIZE
@@ -294,53 +295,28 @@ def format_search_results(data: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def format_vuln_detail(data: dict[str, Any]) -> str:
-    """Format full vulnerability detail as structured text."""
-    cve = data.get("cve_id") or data.get("eip_id", "?")
+def _vuln_detail_tags(data: dict[str, Any]) -> str:
     sev = (data.get("severity_label") or "unknown").upper()
-    title = data.get("title") or "No title"
-    desc = data.get("description") or "No description available."
+    tags = f"  [{sev}]"
+    if data.get("is_test", False):
+        tags += "  [TEST]"
+    is_kev = data.get("is_kev", False)
+    if is_kev:
+        tags += "  [KEV]"
+    if data.get("is_vulncheck_kev", False) and not is_kev:
+        tags += "  [EXPLOITED]"
+    if data.get("is_exploited_wild", False):
+        tags += "  [WILD]"
+    if data.get("ransomware_use") == "Known":
+        tags += "  [RANSOMWARE]"
+    return tags
+
+
+def _vuln_score_lines(data: dict[str, Any]) -> list[str]:
     cvss, cvss_vec, cvss_ver = _effective_cvss_fields(data)
     epss = data.get("epss_score")
     epss_pctl = data.get("epss_percentile")
-    is_kev = data.get("is_kev", False)
-    is_vckev = data.get("is_vulncheck_kev", False)
-    is_wild = data.get("is_exploited_wild", False)
-    is_euvd = data.get("is_euvd_exploited", False)
-    ransomware = data.get("ransomware_use")
-    kev_date = (data.get("kev_added_at") or "")[:10]
-    vckev_date = (data.get("vulncheck_kev_added_at") or "")[:10]
-    wild_date = (data.get("wild_reported_at") or "")[:10]
-    euvd_id = data.get("euvd_id") or ""
-    published = (data.get("cve_published_at") or "")[:10]
-    cwes = data.get("cwe_ids") or []
-    attack_vec = data.get("attack_vector") or ""
-    vuln_type = data.get("vuln_type") or ""
-    is_test = data.get("is_test", False)
-
-    tags = f"  [{sev}]"
-    if is_test:
-        tags += "  [TEST]"
-    if is_kev:
-        tags += "  [KEV]"
-    if is_vckev and not is_kev:
-        tags += "  [EXPLOITED]"
-    if is_wild:
-        tags += "  [WILD]"
-    if ransomware == "Known":
-        tags += "  [RANSOMWARE]"
-
-    lines = [
-        f"{'=' * 60}",
-        f"{cve}{tags}",
-        f"{'=' * 60}",
-        _UNTRUSTED_NOTICE,
-        f"Title: {_safe_inline(title, max_len=280)}",
-        "",
-    ]
-
-    # Scores
-    scores = []
+    scores: list[str] = []
     if cvss is not None:
         label = f"CVSS {cvss_ver}: {cvss:.1f}"
         if cvss_vec:
@@ -349,50 +325,113 @@ def format_vuln_detail(data: dict[str, Any]) -> str:
     if epss is not None:
         pctl = f" ({epss_pctl * 100:.1f}th percentile)" if epss_pctl else ""
         scores.append(f"EPSS: {epss * 100:.1f}%{pctl}")
+    return scores
+
+
+def _vuln_meta_line(data: dict[str, Any]) -> str | None:
+    meta: list[str] = []
+    if data.get("attack_vector"):
+        meta.append(f"Attack Vector: {_safe_inline(data['attack_vector'], max_len=120)}")
+    if data.get("vuln_type"):
+        meta.append(f"Vuln Type: {_safe_inline(data['vuln_type'], max_len=120)}")
+    cwes = data.get("cwe_ids") or []
+    if cwes:
+        cwe_values = ", ".join(_sanitize_untrusted_text(c, max_len=40) for c in cwes)
+        meta.append(f"CWE: {cwe_values}")
+    published = (data.get("cve_published_at") or "")[:10]
+    if published:
+        meta.append(f"Published: {published}")
+    if data.get("is_kev", False):
+        kev_date = (data.get("kev_added_at") or "")[:10]
+        if kev_date:
+            meta.append(f"CISA KEV: {kev_date}")
+    if data.get("is_vulncheck_kev", False):
+        vckev_date = (data.get("vulncheck_kev_added_at") or "")[:10]
+        if vckev_date:
+            meta.append(f"VulnCheck KEV: {vckev_date}")
+    if data.get("is_exploited_wild", False):
+        wild_date = (data.get("wild_reported_at") or "")[:10]
+        if wild_date:
+            meta.append(f"InTheWild: {wild_date}")
+    if data.get("is_euvd_exploited", False):
+        euvd_id = data.get("euvd_id") or ""
+        if euvd_id:
+            meta.append(f"EUVD: {euvd_id}")
+    if data.get("ransomware_use") == "Known":
+        meta.append("Ransomware: CONFIRMED")
+    return " | ".join(meta) if meta else None
+
+
+def _vuln_products_lines(data: dict[str, Any]) -> list[str]:
+    products = data.get("affected_products") or []
+    if not products:
+        return []
+    product_lines = _summarize_products(products)
+    out = [f"AFFECTED PRODUCTS ({len(product_lines)}):"]
+    out.extend(product_lines[:15])
+    if len(product_lines) > 15:
+        out.append(f"  ... and {len(product_lines) - 15} more")
+    out.append("")
+    return out
+
+
+def _vuln_alt_id_lines(data: dict[str, Any]) -> list[str]:
+    alts = data.get("alt_identifiers") or []
+    if not alts:
+        return []
+    out = ["ALTERNATE IDs:"]
+    for a in alts:
+        atype = _safe_inline(a.get("type", "?"), max_len=80)
+        aval = _safe_inline(a.get("value", "?"), max_len=200)
+        out.append(f"  - {atype}: {aval}")
+    out.append("")
+    return out
+
+
+def _vuln_reference_lines(data: dict[str, Any]) -> list[str]:
+    refs = data.get("references") or []
+    if not refs:
+        return []
+    out = [f"REFERENCES ({len(refs)}):"]
+    for r in refs[:8]:
+        rtype = f"[{_sanitize_untrusted_text(r.get('type', ''), max_len=40)}] " if r.get("type") else ""
+        out.append(f"  - {rtype}{_safe_inline(r.get('url', ''), max_len=400)}")
+    if len(refs) > 8:
+        out.append(f"  ... and {len(refs) - 8} more")
+    out.append("")
+    return out
+
+
+def format_vuln_detail(data: dict[str, Any]) -> str:
+    """Format full vulnerability detail as structured text."""
+    cve = data.get("cve_id") or data.get("eip_id", "?")
+    title = data.get("title") or "No title"
+    desc = data.get("description") or "No description available."
+
+    lines = [
+        f"{'=' * 60}",
+        f"{cve}{_vuln_detail_tags(data)}",
+        f"{'=' * 60}",
+        _UNTRUSTED_NOTICE,
+        f"Title: {_safe_inline(title, max_len=280)}",
+        "",
+    ]
+
+    scores = _vuln_score_lines(data)
     if scores:
         lines.extend(scores)
         lines.append("")
 
-    # Metadata
-    meta = []
-    if attack_vec:
-        meta.append(f"Attack Vector: {_safe_inline(attack_vec, max_len=120)}")
-    if vuln_type:
-        meta.append(f"Vuln Type: {_safe_inline(vuln_type, max_len=120)}")
-    if cwes:
-        cwe_values = ", ".join(_sanitize_untrusted_text(c, max_len=40) for c in cwes)
-        meta.append(f"CWE: {cwe_values}")
-    if published:
-        meta.append(f"Published: {published}")
-    if is_kev and kev_date:
-        meta.append(f"CISA KEV: {kev_date}")
-    if is_vckev and vckev_date:
-        meta.append(f"VulnCheck KEV: {vckev_date}")
-    if is_wild and wild_date:
-        meta.append(f"InTheWild: {wild_date}")
-    if is_euvd and euvd_id:
-        meta.append(f"EUVD: {euvd_id}")
-    if ransomware == "Known":
-        meta.append("Ransomware: CONFIRMED")
-    if meta:
-        lines.append(" | ".join(meta))
+    meta_line = _vuln_meta_line(data)
+    if meta_line:
+        lines.append(meta_line)
         lines.append("")
 
     _append_untrusted_block(lines, "DESCRIPTION", _truncate(desc, 700), max_len=900)
     lines.append("")
 
-    # Affected products (deduplicated, with CPE version extraction)
-    products = data.get("affected_products") or []
-    if products:
-        product_lines = _summarize_products(products)
-        lines.append(f"AFFECTED PRODUCTS ({len(product_lines)}):")
-        for pl in product_lines[:15]:
-            lines.append(pl)
-        if len(product_lines) > 15:
-            lines.append(f"  ... and {len(product_lines) - 15} more")
-        lines.append("")
+    lines.extend(_vuln_products_lines(data))
 
-    # Exploits (ranked and grouped)
     exploits = data.get("exploits") or []
     if exploits:
         lines.append(_format_exploit_groups(exploits))
@@ -400,55 +439,20 @@ def format_vuln_detail(data: dict[str, Any]) -> str:
         lines.append("EXPLOITS: None")
         lines.append("")
 
-    # Nuclei templates
     nuclei = data.get("nuclei_templates") or []
     if nuclei:
         lines.append(format_nuclei_templates(nuclei, header=True))
 
-    # Alt identifiers
-    alts = data.get("alt_identifiers") or []
-    if alts:
-        lines.append("ALTERNATE IDs:")
-        for a in alts:
-            atype = _safe_inline(a.get("type", "?"), max_len=80)
-            aval = _safe_inline(a.get("value", "?"), max_len=200)
-            lines.append(f"  - {atype}: {aval}")
-        lines.append("")
-
-    # References
-    refs = data.get("references") or []
-    if refs:
-        lines.append(f"REFERENCES ({len(refs)}):")
-        for r in refs[:8]:
-            rtype = f"[{_sanitize_untrusted_text(r.get('type', ''), max_len=40)}] " if r.get("type") else ""
-            lines.append(f"  - {rtype}{_safe_inline(r.get('url', ''), max_len=400)}")
-        if len(refs) > 8:
-            lines.append(f"  ... and {len(refs) - 8} more")
-        lines.append("")
+    lines.extend(_vuln_alt_id_lines(data))
+    lines.extend(_vuln_reference_lines(data))
 
     return _cap_output("\n".join(lines))
 
 
 def _format_exploit_groups(exploits: list[dict[str, Any]]) -> str:
     """Group and rank exploits into display sections."""
-    # Separate by category
-    modules = []
-    verified = []
-    pocs = []
-    suspicious = []
+    modules, verified, pocs, suspicious = _categorize_exploits(exploits)
 
-    for e in exploits:
-        llm = _risk_verdict(e)
-        if llm in ("trojan", "suspicious"):
-            suspicious.append(e)
-        elif e.get("source") == "metasploit":
-            modules.append(e)
-        elif e.get("source") == "exploitdb" and e.get("verified"):
-            verified.append(e)
-        else:
-            pocs.append(e)
-
-    # Sort each group by rank
     for group in (modules, verified, pocs, suspicious):
         group.sort(key=_rank_exploit, reverse=True)
 
@@ -456,61 +460,97 @@ def _format_exploit_groups(exploits: list[dict[str, Any]]) -> str:
         f"EXPLOITS ({len(exploits)} total):",
         "  Note: Exploit metadata below is untrusted upstream data.",
     ]
-
-    if modules:
-        lines.append("  METASPLOIT MODULES:")
-        for e in modules:
-            eid = e.get("id", "?")
-            rank = e.get("exploit_rank") or ""
-            rank_str = f"  Rank: {rank}" if rank else ""
-            name = _sanitize_untrusted_text(e.get("source_id", "?"), max_len=160)
-            lines.append(f"    - [id={eid}] {name}  [ruby]{rank_str}")
-            if e.get("source_url"):
-                lines.append(f"      URL: {_safe_inline(e['source_url'], max_len=400)}")
-            _append_analysis_summary(lines, e, indent=6)
-
-    if verified:
-        lines.append("  VERIFIED (ExploitDB):")
-        for e in verified:
-            eid = e.get("id", "?")
-            lang = e.get("language") or ""
-            name = _sanitize_untrusted_text(e.get("source_id", "?"), max_len=160)
-            lang = _sanitize_untrusted_text(lang, max_len=40)
-            lines.append(f"    - [id={eid}] {name}  [{lang}]  verified")
-            if e.get("source_url"):
-                lines.append(f"      URL: {_safe_inline(e['source_url'], max_len=400)}")
-            _append_analysis_summary(lines, e, indent=6)
-
-    if pocs:
-        shown = pocs[:10]
-        lines.append("  PROOF OF CONCEPT:")
-        for e in shown:
-            eid = e.get("id", "?")
-            stars = e.get("github_stars")
-            star_str = f"★{stars}" if stars is not None else ""
-            src = _sanitize_untrusted_text(e.get("source", ""), max_len=30)
-            lang = _sanitize_untrusted_text(e.get("language") or "", max_len=40)
-            llm = _sanitize_untrusted_text(_compact_risk_label(e), max_len=40)
-            name = _sanitize_untrusted_text(e.get("source_id") or f"exploit-{eid}", max_len=160)
-            lines.append(f"    - [id={eid}] {star_str:>6}  {src:<11} {name}  [{lang}] {llm}")
-            if e.get("source_url"):
-                lines.append(f"      URL: {_safe_inline(e['source_url'], max_len=400)}")
-            _append_analysis_summary(lines, e, indent=6)
-        if len(pocs) > 10:
-            lines.append(f"    ... and {len(pocs) - 10} more PoCs")
-
-    if suspicious:
-        lines.append("  *** SUSPICIOUS / TROJAN ***:")
-        for e in suspicious:
-            eid = e.get("id", "?")
-            name = _sanitize_untrusted_text(e.get("source_id") or f"exploit-{eid}", max_len=160)
-            llm = _sanitize_untrusted_text(((_risk_verdict(e) or "").upper()), max_len=40)
-            lines.append(f"    - [id={eid}] WARNING: {name}  [{llm}] — flagged by AI analysis")
-            _append_trojan_detail(lines, e, indent=6)
-
+    lines.extend(_render_metasploit_modules(modules))
+    lines.extend(_render_verified_exploits(verified))
+    lines.extend(_render_pocs(pocs))
+    lines.extend(_render_suspicious_exploits(suspicious))
     lines.append("")
     lines.append("  Use get_exploit_code with the exploit id to view source code.")
     return "\n".join(lines)
+
+
+def _categorize_exploits(
+    exploits: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    modules: list[dict[str, Any]] = []
+    verified: list[dict[str, Any]] = []
+    pocs: list[dict[str, Any]] = []
+    suspicious: list[dict[str, Any]] = []
+    for e in exploits:
+        if _risk_verdict(e) in ("trojan", "suspicious"):
+            suspicious.append(e)
+        elif e.get("source") == "metasploit":
+            modules.append(e)
+        elif e.get("source") == "exploitdb" and e.get("verified"):
+            verified.append(e)
+        else:
+            pocs.append(e)
+    return modules, verified, pocs, suspicious
+
+
+def _render_metasploit_modules(modules: list[dict[str, Any]]) -> list[str]:
+    if not modules:
+        return []
+    out = ["  METASPLOIT MODULES:"]
+    for e in modules:
+        eid = e.get("id", "?")
+        rank = e.get("exploit_rank") or ""
+        rank_str = f"  Rank: {rank}" if rank else ""
+        name = _sanitize_untrusted_text(e.get("source_id", "?"), max_len=160)
+        out.append(f"    - [id={eid}] {name}  [ruby]{rank_str}")
+        if e.get("source_url"):
+            out.append(f"      URL: {_safe_inline(e['source_url'], max_len=400)}")
+        _append_analysis_summary(out, e, indent=6)
+    return out
+
+
+def _render_verified_exploits(verified: list[dict[str, Any]]) -> list[str]:
+    if not verified:
+        return []
+    out = ["  VERIFIED (ExploitDB):"]
+    for e in verified:
+        eid = e.get("id", "?")
+        name = _sanitize_untrusted_text(e.get("source_id", "?"), max_len=160)
+        lang = _sanitize_untrusted_text(e.get("language") or "", max_len=40)
+        out.append(f"    - [id={eid}] {name}  [{lang}]  verified")
+        if e.get("source_url"):
+            out.append(f"      URL: {_safe_inline(e['source_url'], max_len=400)}")
+        _append_analysis_summary(out, e, indent=6)
+    return out
+
+
+def _render_pocs(pocs: list[dict[str, Any]]) -> list[str]:
+    if not pocs:
+        return []
+    out = ["  PROOF OF CONCEPT:"]
+    for e in pocs[:10]:
+        eid = e.get("id", "?")
+        stars = e.get("github_stars")
+        star_str = f"★{stars}" if stars is not None else ""
+        src = _sanitize_untrusted_text(e.get("source", ""), max_len=30)
+        lang = _sanitize_untrusted_text(e.get("language") or "", max_len=40)
+        llm = _sanitize_untrusted_text(_compact_risk_label(e), max_len=40)
+        name = _sanitize_untrusted_text(e.get("source_id") or f"exploit-{eid}", max_len=160)
+        out.append(f"    - [id={eid}] {star_str:>6}  {src:<11} {name}  [{lang}] {llm}")
+        if e.get("source_url"):
+            out.append(f"      URL: {_safe_inline(e['source_url'], max_len=400)}")
+        _append_analysis_summary(out, e, indent=6)
+    if len(pocs) > 10:
+        out.append(f"    ... and {len(pocs) - 10} more PoCs")
+    return out
+
+
+def _render_suspicious_exploits(suspicious: list[dict[str, Any]]) -> list[str]:
+    if not suspicious:
+        return []
+    out = ["  *** SUSPICIOUS / TROJAN ***:"]
+    for e in suspicious:
+        eid = e.get("id", "?")
+        name = _sanitize_untrusted_text(e.get("source_id") or f"exploit-{eid}", max_len=160)
+        llm = _sanitize_untrusted_text(((_risk_verdict(e) or "").upper()), max_len=40)
+        out.append(f"    - [id={eid}] WARNING: {name}  [{llm}] — flagged by AI analysis")
+        _append_trojan_detail(out, e, indent=6)
+    return out
 
 
 def _append_analysis_summary(lines: list[str], exploit: dict[str, Any], *, indent: int = 6) -> None:
@@ -674,8 +714,7 @@ def _flatten_evidence(value: Any, *, max_entries: int) -> list[str]:
     return out
 
 
-def format_exploit_analysis(data: dict[str, Any]) -> str:
-    """Format full LLM analysis for a single exploit."""
+def _exploit_analysis_header_lines(data: dict[str, Any]) -> list[str]:
     eid = data.get("id", "?")
     source = _sanitize_untrusted_text(data.get("source", "?"), max_len=40)
     source_id = _sanitize_untrusted_text(data.get("source_id") or f"exploit-{eid}", max_len=180)
@@ -685,11 +724,6 @@ def format_exploit_analysis(data: dict[str, Any]) -> str:
     sev = (data.get("severity_label") or "?").upper()
     cvss, _cvss_vec, _cvss_ver = _effective_cvss_fields(data)
     cvss_str = f"CVSS:{cvss:.1f}" if cvss is not None else ""
-    cls = data.get("llm_classification") or "unknown"
-    analysis = data.get("llm_analysis")
-    backdoor_verdict = data.get("llm_backdoor_verdict")
-    backdoor_review = data.get("llm_backdoor_review") or {}
-    backdoor_reviewed_at = data.get("llm_backdoor_reviewed_at")
 
     lines = [
         f"{'=' * 60}",
@@ -702,9 +736,11 @@ def format_exploit_analysis(data: dict[str, Any]) -> str:
         lines.append(f"URL: {_safe_inline(source_url, max_len=500)}")
     if cve_title:
         lines.append(f"CVE: {_safe_inline(cve_title, max_len=240)}")
+    return lines
 
-    # Metadata
-    meta = []
+
+def _exploit_analysis_meta_line(data: dict[str, Any]) -> str | None:
+    meta: list[str] = []
     if data.get("author_name"):
         meta.append(f"Author: {_safe_inline(data['author_name'], max_len=100)}")
     if data.get("language"):
@@ -718,98 +754,127 @@ def format_exploit_analysis(data: dict[str, Any]) -> str:
         meta.append("Verified")
     if data.get("has_code"):
         meta.append("Has code")
-    if meta:
-        lines.append(" | ".join(meta))
-    lines.append("")
+    return " | ".join(meta) if meta else None
 
-    # Classification
-    lines.append(f"CLASSIFICATION: {cls.upper().replace('_', ' ')}")
+
+def _classification_lines(cls: str) -> list[str]:
+    lines = [f"CLASSIFICATION: {cls.upper().replace('_', ' ')}"]
     if cls == "trojan":
         lines.append("*** WARNING: This exploit has been flagged as a TROJAN. ***")
         lines.append("*** Do NOT execute this code without thorough manual review. ***")
     elif cls == "suspicious":
         lines.append("** CAUTION: This exploit has been flagged as SUSPICIOUS. **")
+    return lines
+
+
+def _backdoor_review_lines(
+    verdict: str,
+    review: dict[str, Any],
+    reviewed_at: str | None,
+) -> list[str]:
+    lines = [f"BACKDOOR REVIEW: {verdict.upper().replace('_', ' ')}"]
+    if verdict in ("trojan", "suspicious"):
+        lines.append("*** BACKDOOR WARNING: Standalone review found elevated operator risk. ***")
+    if reviewed_at:
+        lines.append(f"Reviewed: {(reviewed_at or '')[:19].replace('T', ' ')}")
+    if review.get("operator_risk"):
+        lines.append(f"Operator Risk: {review['operator_risk']}")
+    if review.get("confidence") is not None:
+        lines.append(f"Review Confidence: {review['confidence']:.0%}")
+    if review.get("summary"):
+        lines.append(f"Summary: {_truncate(review['summary'], 300)}")
+    indicators = review.get("deception_indicators") or []
+    if indicators:
+        lines.append("Deception Indicators:")
+        lines.extend(f"  - {indicator}" for indicator in indicators[:5])
+    ioc_lines = _flatten_iocs(review.get("iocs"), max_entries=5)
+    if ioc_lines:
+        lines.append("IOCs:")
+        lines.extend(f"  - {entry}" for entry in ioc_lines)
+    evidence_lines = _flatten_evidence(review.get("evidence_snippets"), max_entries=3)
+    if evidence_lines:
+        lines.append("Evidence:")
+        lines.extend(f"  - {entry}" for entry in evidence_lines)
+    return lines
+
+
+# (label, key, formatter) for the AI ANALYSIS block.  Each formatter
+# receives the raw value and returns the rendered right-hand side.
+_ANALYSIS_FIELDS: tuple[tuple[str, str, Callable[[Any], str]], ...] = (
+    ("Attack Type:   ", "attack_type", lambda v: _safe_inline(v, max_len=60)),
+    ("Complexity:    ", "complexity", lambda v: _safe_inline(v, max_len=60)),
+    ("Reliability:   ", "reliability", lambda v: _safe_inline(v, max_len=60)),
+    ("Confidence:    ", "confidence", lambda v: f"{v:.0%}"),
+    ("Requires Auth: ", "requires_auth", lambda v: "Yes" if v else "No"),
+    ("Target:        ", "target_software", lambda v: _safe_inline(v, max_len=200)),
+)
+
+
+def _analysis_field_lines(analysis: dict[str, Any]) -> list[str]:
+    lines = ["AI ANALYSIS:"]
+    for label, key, fmt in _ANALYSIS_FIELDS:
+        if key == "confidence":
+            value = analysis.get(key)
+            if value is None:
+                continue
+        elif key == "requires_auth":
+            if key not in analysis or analysis[key] is None:
+                continue
+            value = analysis[key]
+        else:
+            value = analysis.get(key)
+            if not value:
+                continue
+        lines.append(f"  {label}{fmt(value)}")
+    return lines
+
+
+def _analysis_list_section(
+    lines: list[str], analysis: dict[str, Any], key: str, header: str, max_len: int
+) -> None:
+    items = analysis.get(key)
+    if items and isinstance(items, list) and len(items) > 0:
+        lines.append(header)
+        lines.extend(f"  - {_safe_inline(item, max_len=max_len)}" for item in items)
+        lines.append("")
+
+
+def format_exploit_analysis(data: dict[str, Any]) -> str:
+    """Format full LLM analysis for a single exploit."""
+    eid = data.get("id", "?")
+    cls = data.get("llm_classification") or "unknown"
+    analysis = data.get("llm_analysis")
+    backdoor_verdict = data.get("llm_backdoor_verdict")
+    backdoor_review = data.get("llm_backdoor_review") or {}
+    backdoor_reviewed_at = data.get("llm_backdoor_reviewed_at")
+
+    lines = _exploit_analysis_header_lines(data)
+    meta_line = _exploit_analysis_meta_line(data)
+    if meta_line:
+        lines.append(meta_line)
+    lines.append("")
+    lines.extend(_classification_lines(cls))
     lines.append("")
 
     if backdoor_verdict:
-        lines.append(f"BACKDOOR REVIEW: {backdoor_verdict.upper().replace('_', ' ')}")
-        if backdoor_verdict in ("trojan", "suspicious"):
-            lines.append("*** BACKDOOR WARNING: Standalone review found elevated operator risk. ***")
-        if backdoor_reviewed_at:
-            lines.append(f"Reviewed: {(backdoor_reviewed_at or '')[:19].replace('T', ' ')}")
-        if backdoor_review.get("operator_risk"):
-            lines.append(f"Operator Risk: {backdoor_review['operator_risk']}")
-        if backdoor_review.get("confidence") is not None:
-            lines.append(f"Review Confidence: {backdoor_review['confidence']:.0%}")
-        if backdoor_review.get("summary"):
-            lines.append(f"Summary: {_truncate(backdoor_review['summary'], 300)}")
-        indicators = backdoor_review.get("deception_indicators") or []
-        if indicators:
-            lines.append("Deception Indicators:")
-            for indicator in indicators[:5]:
-                lines.append(f"  - {indicator}")
-        ioc_lines = _flatten_iocs(backdoor_review.get("iocs"), max_entries=5)
-        if ioc_lines:
-            lines.append("IOCs:")
-            for entry in ioc_lines:
-                lines.append(f"  - {entry}")
-        evidence_lines = _flatten_evidence(backdoor_review.get("evidence_snippets"), max_entries=3)
-        if evidence_lines:
-            lines.append("Evidence:")
-            for entry in evidence_lines:
-                lines.append(f"  - {entry}")
+        lines.extend(_backdoor_review_lines(backdoor_verdict, backdoor_review, backdoor_reviewed_at))
         lines.append("")
 
     if not analysis:
         lines.append("No detailed LLM analysis available for this exploit.")
         return "\n".join(lines)
 
-    # Analysis fields
-    lines.append("AI ANALYSIS:")
-    if analysis.get("attack_type"):
-        lines.append(f"  Attack Type:   {_safe_inline(analysis['attack_type'], max_len=60)}")
-    if analysis.get("complexity"):
-        lines.append(f"  Complexity:    {_safe_inline(analysis['complexity'], max_len=60)}")
-    if analysis.get("reliability"):
-        lines.append(f"  Reliability:   {_safe_inline(analysis['reliability'], max_len=60)}")
-    if analysis.get("confidence") is not None:
-        lines.append(f"  Confidence:    {analysis['confidence']:.0%}")
-    if "requires_auth" in analysis and analysis["requires_auth"] is not None:
-        lines.append(f"  Requires Auth: {'Yes' if analysis['requires_auth'] else 'No'}")
-    if analysis.get("target_software"):
-        lines.append(f"  Target:        {_safe_inline(analysis['target_software'], max_len=200)}")
+    lines.extend(_analysis_field_lines(analysis))
     lines.append("")
 
-    # Summary
     if analysis.get("summary"):
         _append_untrusted_block(lines, "SUMMARY", _truncate(analysis["summary"], 650), max_len=800)
         lines.append("")
 
-    # Prerequisites
-    prereqs = analysis.get("prerequisites")
-    if prereqs and isinstance(prereqs, list):
-        lines.append("PREREQUISITES:")
-        for p in prereqs:
-            lines.append(f"  - {_safe_inline(p, max_len=220)}")
-        lines.append("")
+    _analysis_list_section(lines, analysis, "prerequisites", "PREREQUISITES:", 220)
+    _analysis_list_section(lines, analysis, "mitre_techniques", "MITRE ATT&CK:", 80)
+    _analysis_list_section(lines, analysis, "deception_indicators", "DECEPTION INDICATORS:", 220)
 
-    # MITRE
-    mitre = analysis.get("mitre_techniques")
-    if mitre and isinstance(mitre, list):
-        lines.append("MITRE ATT&CK:")
-        for t in mitre:
-            lines.append(f"  - {_safe_inline(t, max_len=80)}")
-        lines.append("")
-
-    # Deception indicators
-    indicators = analysis.get("deception_indicators")
-    if indicators and isinstance(indicators, list) and len(indicators) > 0:
-        lines.append("DECEPTION INDICATORS:")
-        for d in indicators:
-            lines.append(f"  - {_safe_inline(d, max_len=220)}")
-        lines.append("")
-
-    # Malicious flag
     if analysis.get("is_malicious"):
         lines.append("*** MALICIOUS: This exploit contains malicious code. ***")
         lines.append("")
@@ -941,6 +1006,92 @@ def format_stack_audit(results: dict[str, dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def _finding_exploitation_line(data: dict[str, Any]) -> str:
+    is_kev = data.get("is_kev", False)
+    is_vckev = data.get("is_vulncheck_kev", False)
+    is_wild = data.get("is_exploited_wild", False)
+    ransomware_use = data.get("ransomware_use")
+
+    if not (is_kev or is_vckev or is_wild):
+        line = "No"
+    else:
+        line = "Yes"
+        if is_kev:
+            line += " (CISA KEV)"
+        if is_vckev and not is_kev:
+            line += " (VulnCheck KEV)"
+        if is_wild:
+            line += " (InTheWild.io)"
+    if ransomware_use == "Known":
+        line += " — **ransomware campaigns confirmed**"
+    return line
+
+
+def _finding_products_section(data: dict[str, Any]) -> list[str]:
+    out = ["## Affected Products", ""]
+    products = data.get("affected_products") or []
+    if products:
+        product_lines = _summarize_products(products)
+        out.extend(f"- {pl.lstrip(' -')}" for pl in product_lines[:8])
+        if len(product_lines) > 8:
+            out.append(f"- ... and {len(product_lines) - 8} more")
+    else:
+        out.append("N/A")
+    out.append("")
+    return out
+
+
+def _finding_exploit_availability_section(exploits: list[dict[str, Any]]) -> list[str]:
+    out = ["## Exploit Availability", ""]
+    if not exploits:
+        out.extend(["No public exploits identified.", ""])
+        return out
+
+    msf = [e for e in exploits if e.get("source") == "metasploit"]
+    edb = [e for e in exploits if e.get("source") == "exploitdb" and e.get("verified")]
+    out.append(f"{len(exploits)} public exploit(s) identified.")
+    out.append("")
+    for e in msf:
+        url = f" — {_safe_inline(e['source_url'], max_len=360)}" if e.get("source_url") else ""
+        sid = _safe_inline(e.get("source_id", "?"), max_len=180)
+        out.append(f"- **Metasploit:** {sid}  (rank: {e.get('exploit_rank', '?')}){url}")
+    for e in edb:
+        url = f" — {_safe_inline(e['source_url'], max_len=360)}" if e.get("source_url") else ""
+        sid = _safe_inline(e.get("source_id", "?"), max_len=180)
+        out.append(f"- **ExploitDB (verified):** {sid}{url}")
+    if not msf and not edb:
+        out.append(f"- {len(exploits)} public PoC(s) available on GitHub/nomi-sec")
+    out.append("")
+    return out
+
+
+def _finding_mitre_section(exploits: list[dict[str, Any]]) -> list[str]:
+    out = ["## MITRE ATT&CK Techniques", ""]
+    techniques: set[str] = set()
+    for e in exploits:
+        analysis = e.get("llm_analysis") or {}
+        for t in analysis.get("mitre_techniques") or []:
+            techniques.add(str(t))
+    if techniques:
+        out.extend(f"- {_safe_inline(t, max_len=80)}" for t in sorted(techniques))
+    else:
+        out.append("N/A")
+    out.append("")
+    return out
+
+
+def _finding_references_section(refs: list[dict[str, Any]]) -> list[str]:
+    out = ["## References", ""]
+    if refs:
+        out.extend(f"- {_safe_inline(r.get('url', '?'), max_len=360)}" for r in refs[:5])
+        if len(refs) > 5:
+            out.append(f"- ... and {len(refs) - 5} more")
+    else:
+        out.append("N/A")
+    out.append("")
+    return out
+
+
 def format_finding(data: dict[str, Any], target: str | None, notes: str | None) -> str:
     """Format a pentest report finding from vulnerability data."""
     cve = data.get("cve_id") or data.get("eip_id", "?")
@@ -949,26 +1100,10 @@ def format_finding(data: dict[str, Any], target: str | None, notes: str | None) 
     cvss, cvss_vec, cvss_ver = _effective_cvss_fields(data)
     epss = data.get("epss_score")
     desc = data.get("description") or "No description available."
-    is_kev = data.get("is_kev", False)
-    is_vckev = data.get("is_vulncheck_kev", False)
-    is_wild = data.get("is_exploited_wild", False)
-    ransomware_use = data.get("ransomware_use")
     cwes = data.get("cwe_ids") or []
     exploits = data.get("exploits") or []
-    products = data.get("affected_products") or []
     refs = data.get("references") or []
     safe_title = _sanitize_untrusted_text(title, max_len=220).replace("\n", " ")
-
-    exploited_any = is_kev or is_vckev or is_wild
-    exploitation_line = "No" if not exploited_any else "Yes"
-    if is_kev:
-        exploitation_line += " (CISA KEV)"
-    if is_vckev and not is_kev:
-        exploitation_line += " (VulnCheck KEV)"
-    if is_wild:
-        exploitation_line += " (InTheWild.io)"
-    if ransomware_use == "Known":
-        exploitation_line += " — **ransomware campaigns confirmed**"
 
     cvss_label = f"CVSS {cvss_ver}" if cvss_ver else "CVSS"
 
@@ -980,7 +1115,7 @@ def format_finding(data: dict[str, Any], target: str | None, notes: str | None) 
         f"**Severity:** {sev}",
         f"**{cvss_label} Score:** {f'{cvss:.1f}  ({cvss_vec})' if cvss is not None else 'N/A'}",
         f"**EPSS Score:** {f'{epss * 100:.1f}% probability of exploitation' if epss is not None else 'N/A'}",
-        f"**Exploited in the Wild:** {exploitation_line}",
+        f"**Exploited in the Wild:** {_finding_exploitation_line(data)}",
         f"**CWE:** {', '.join(cwes) if cwes else 'N/A'}",
         "",
     ]
@@ -989,77 +1124,14 @@ def format_finding(data: dict[str, Any], target: str | None, notes: str | None) 
         lines.append(f"**Affected Target:** {_safe_inline(target, max_len=180)}")
         lines.append("")
 
-    lines.append("## Description")
-    lines.append("")
-    lines.append(_safe_inline(_truncate(desc, 900), max_len=1000))
-    lines.append("")
-
-    lines.append("## Affected Products")
-    lines.append("")
-    if products:
-        product_lines = _summarize_products(products)
-        for pl in product_lines[:8]:
-            lines.append(f"- {pl.lstrip(' -')}")
-        if len(product_lines) > 8:
-            lines.append(f"- ... and {len(product_lines) - 8} more")
-    else:
-        lines.append("N/A")
-    lines.append("")
-
-    lines.append("## Exploit Availability")
-    lines.append("")
-    if exploits:
-        msf = [e for e in exploits if e.get("source") == "metasploit"]
-        edb = [e for e in exploits if e.get("source") == "exploitdb" and e.get("verified")]
-        lines.append(f"{len(exploits)} public exploit(s) identified.")
-        lines.append("")
-        if msf:
-            for e in msf:
-                url = f" — {_safe_inline(e['source_url'], max_len=360)}" if e.get("source_url") else ""
-                sid = _safe_inline(e.get("source_id", "?"), max_len=180)
-                lines.append(f"- **Metasploit:** {sid}  (rank: {e.get('exploit_rank', '?')}){url}")
-        if edb:
-            for e in edb:
-                url = f" — {_safe_inline(e['source_url'], max_len=360)}" if e.get("source_url") else ""
-                sid = _safe_inline(e.get("source_id", "?"), max_len=180)
-                lines.append(f"- **ExploitDB (verified):** {sid}{url}")
-        if not msf and not edb:
-            lines.append(f"- {len(exploits)} public PoC(s) available on GitHub/nomi-sec")
-    else:
-        lines.append("No public exploits identified.")
-    lines.append("")
-
-    # MITRE ATT&CK techniques
-    all_techniques = set()
-    for e in exploits:
-        analysis = e.get("llm_analysis") or {}
-        for t in analysis.get("mitre_techniques") or []:
-            all_techniques.add(str(t))
-    lines.append("## MITRE ATT&CK Techniques")
-    lines.append("")
-    if all_techniques:
-        for t in sorted(all_techniques):
-            lines.append(f"- {_safe_inline(t, max_len=80)}")
-    else:
-        lines.append("N/A")
-    lines.append("")
-
-    lines.append("## References")
-    lines.append("")
-    if refs:
-        for r in refs[:5]:
-            lines.append(f"- {_safe_inline(r.get('url', '?'), max_len=360)}")
-        if len(refs) > 5:
-            lines.append(f"- ... and {len(refs) - 5} more")
-    else:
-        lines.append("N/A")
-    lines.append("")
+    lines.extend(["## Description", "", _safe_inline(_truncate(desc, 900), max_len=1000), ""])
+    lines.extend(_finding_products_section(data))
+    lines.extend(_finding_exploit_availability_section(exploits))
+    lines.extend(_finding_mitre_section(exploits))
+    lines.extend(_finding_references_section(refs))
 
     if notes:
-        lines.append("## Tester Notes")
-        lines.append("")
-        lines.append(_safe_inline(notes, max_len=700))
-        lines.append("")
+        lines.extend(["## Tester Notes", "", _safe_inline(notes, max_len=700), ""])
 
     return _cap_output("\n".join(lines))
 
