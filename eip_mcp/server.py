@@ -204,7 +204,7 @@ _CWE_PATTERN = r"^(?:CWE-)?\d{1,9}$"
 _PAGE_SCHEMA = {"type": "integer", "minimum": 1, "default": 1, "description": "Page number (default: 1)"}
 
 
-def _per_page_schema(*, maximum: int, default: int) -> dict:
+def _per_page_schema(*, maximum: int, default: int) -> dict[str, Any]:
     return {
         "type": "integer",
         "minimum": 1,
@@ -753,7 +753,7 @@ TOOLS = [
 ]
 
 
-@server.list_tools()
+@server.list_tools()  # type: ignore[no-untyped-call]  # mcp SDK decorator is untyped
 async def handle_list_tools() -> list[types.Tool]:
     return TOOLS
 
@@ -852,12 +852,12 @@ PROMPTS = [
 ]
 
 
-@server.list_prompts()
+@server.list_prompts()  # type: ignore[no-untyped-call]  # mcp SDK decorator is untyped
 async def handle_list_prompts() -> list[types.Prompt]:
     return PROMPTS
 
 
-@server.get_prompt()
+@server.get_prompt()  # type: ignore[no-untyped-call]  # mcp SDK decorator is untyped
 async def handle_get_prompt(name: str, arguments: dict[str, str] | None) -> types.GetPromptResult:
     args = arguments or {}
     builders = {
@@ -1219,7 +1219,7 @@ def _copy_bool_arg(args: dict[str, Any], params: dict[str, Any], key: str) -> No
     params[key] = value
 
 
-def _tool_search(args: dict) -> str:
+def _tool_search(args: dict[str, Any]) -> str:
     params: dict[str, Any] = {}
     if args.get("query"):
         params["q"] = validators.validate_query(args["query"])
@@ -1268,13 +1268,13 @@ def _tool_search(args: dict) -> str:
     return formatters.format_search_results(data)
 
 
-def _tool_get_vuln(args: dict) -> str:
+def _tool_get_vuln(args: dict[str, Any]) -> str:
     vuln_id = validators.validate_vuln_id(args.get("cve_id", ""))
     data = api_client.get_vuln_detail(vuln_id)
     return formatters.format_vuln_detail(data)
 
 
-def _tool_get_code(args: dict) -> str:
+def _tool_get_code(args: dict[str, Any]) -> str:
     exploit_id = validators.validate_exploit_id(args.get("exploit_id", ""))
     file_path = args.get("file_path")
 
@@ -1312,13 +1312,13 @@ def _tool_get_code(args: dict) -> str:
     return formatters.format_exploit_code(code, file_path)
 
 
-def _tool_get_exploit_analysis(args: dict) -> str:
+def _tool_get_exploit_analysis(args: dict[str, Any]) -> str:
     exploit_id = validators.validate_exploit_id(args.get("exploit_id", ""))
     data = api_client.get_exploit_analysis(exploit_id)
     return formatters.format_exploit_analysis(data)
 
 
-def _tool_get_nuclei(args: dict) -> str:
+def _tool_get_nuclei(args: dict[str, Any]) -> str:
     cve_id = validators.validate_vuln_id(args.get("cve_id", ""))
     data = api_client.get_vuln_detail(cve_id)
     templates = data.get("nuclei_templates") or []
@@ -1342,7 +1342,7 @@ def _tool_health() -> str:
 # ---------------------------------------------------------------------------
 
 
-def _tool_search_exploits(args: dict) -> str:
+def _tool_search_exploits(args: dict[str, Any]) -> str:
     params: dict[str, Any] = {}
     if args.get("source"):
         params["source"] = validators.validate_source(args["source"])
@@ -1395,7 +1395,7 @@ def _tool_search_exploits(args: dict) -> str:
     return formatters.format_exploit_search(data)
 
 
-def _tool_list_authors(args: dict) -> str:
+def _tool_list_authors(args: dict[str, Any]) -> str:
     params: dict[str, Any] = {}
     if "page" in args and args["page"] is not None:
         params["page"] = validators.validate_page(args["page"])
@@ -1413,7 +1413,7 @@ def _tool_list_authors(args: dict) -> str:
     return formatters.format_authors_list(data)
 
 
-def _tool_get_author(args: dict) -> str:
+def _tool_get_author(args: dict[str, Any]) -> str:
     name = validators.validate_query(args.get("author_name", ""))
     if not name:
         raise ValidationError("author_name is required")
@@ -1426,7 +1426,7 @@ def _tool_list_cwes() -> str:
     return formatters.format_cwe_list(data)
 
 
-def _tool_get_cwe(args: dict) -> str:
+def _tool_get_cwe(args: dict[str, Any]) -> str:
     cwe_id = validators.validate_cwe(args.get("cwe_id", ""))
     data = api_client.get_cwe(f"CWE-{cwe_id}")
     return formatters.format_cwe_detail(data)
@@ -1437,7 +1437,7 @@ def _tool_list_vendors() -> str:
     return formatters.format_vendors_list(data)
 
 
-def _tool_list_products(args: dict) -> str:
+def _tool_list_products(args: dict[str, Any]) -> str:
     vendor = validators.validate_vendor(args.get("vendor", ""))
     if not vendor:
         raise ValidationError("vendor is required")
@@ -1445,7 +1445,7 @@ def _tool_list_products(args: dict) -> str:
     return formatters.format_products_list(data)
 
 
-def _tool_lookup_alt_id(args: dict) -> str:
+def _tool_lookup_alt_id(args: dict[str, Any]) -> str:
     alt_id = validators.clean_string(args.get("alt_id", ""), max_len=100)
     if not alt_id:
         raise ValidationError("alt_id is required")
@@ -1467,9 +1467,9 @@ def _tool_lookup_alt_id(args: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _tool_audit_stack(args: dict) -> str:
+def _tool_audit_stack(args: dict[str, Any]) -> str:
     techs = validators.validate_technologies(args.get("technologies", ""))
-    results: dict[str, dict] = {}
+    results: dict[str, dict[str, Any]] = {}
     base_params = {
         "has_exploits": True,
         "min_cvss": 7.0,
@@ -1492,7 +1492,7 @@ def _tool_audit_stack(args: dict) -> str:
     return formatters.format_stack_audit(results)
 
 
-def _tool_generate_finding(args: dict) -> str:
+def _tool_generate_finding(args: dict[str, Any]) -> str:
     cve_id = validators.validate_vuln_id(args.get("cve_id", ""))
     target = args.get("target")
     notes = args.get("notes")
@@ -1878,7 +1878,7 @@ def _parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
-def main():
+def main() -> None:
     """Entry point for the MCP server."""
     args = _parse_args()
 
