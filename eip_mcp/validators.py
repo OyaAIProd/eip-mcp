@@ -32,31 +32,37 @@ _VULNERABILITY_SORT_ALIASES = {
 _SORT_OPTIONS = frozenset(_VULNERABILITY_SORT_ALIASES)
 _SCORE_VERSIONS = frozenset({"v3", "v4", "effective"})
 _ECOSYSTEMS = frozenset({"npm", "pip", "maven", "go", "crates", "nuget", "rubygems", "composer"})
-_ATTACK_TYPES = frozenset({"rce", "sqli", "xss", "dos", "lpe", "auth_bypass", "info_leak", "deserialization", "other"})
+_ATTACK_TYPES = frozenset(
+    {"rce", "sqli", "xss", "dos", "lpe", "auth_bypass", "info_leak", "deserialization", "other"}
+)
 _COMPLEXITIES = frozenset({"trivial", "simple", "moderate", "complex"})
 _RELIABILITIES = frozenset({"reliable", "unreliable", "untested", "theoretical"})
 # Keep this list in sync with backend data sources surfaced by /api/v1/exploits.
-_SOURCES = frozenset({
-    "github",
-    "metasploit",
-    "exploitdb",
-    "nomisec",
-    "writeup",
-    "gitlab",
-    "inthewild",
-    "vulncheck_xdb",
-    "patchapalooza",
-})
-_LLM_CLASSIFICATIONS = frozenset({
-    "working_poc",
-    "trojan",
-    "suspicious",
-    "scanner",
-    "stub",
-    "writeup",
-    "tool",
-    "no_code",
-})
+_SOURCES = frozenset(
+    {
+        "github",
+        "metasploit",
+        "exploitdb",
+        "nomisec",
+        "writeup",
+        "gitlab",
+        "inthewild",
+        "vulncheck_xdb",
+        "patchapalooza",
+    }
+)
+_LLM_CLASSIFICATIONS = frozenset(
+    {
+        "working_poc",
+        "trojan",
+        "suspicious",
+        "scanner",
+        "stub",
+        "writeup",
+        "tool",
+        "no_code",
+    }
+)
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _TECH_NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,49}$")
 
@@ -76,6 +82,7 @@ class ValidationError(Exception):
 # Sanitizers
 # ---------------------------------------------------------------------------
 
+
 def clean_string(value: str, max_len: int = MAX_STRING_LEN) -> str:
     """Strip control characters, reject null bytes, enforce length."""
     if not isinstance(value, str):
@@ -92,10 +99,17 @@ def clean_string(value: str, max_len: int = MAX_STRING_LEN) -> str:
 # CVE / EIP ID validators
 # ---------------------------------------------------------------------------
 
+
 def validate_vuln_id(raw: str) -> str:
     """Validate and normalize a vulnerability ID (CVE-ID or EIP-ID). Returns uppercase."""
     cleaned = clean_string(raw, max_len=20)
-    normalized = cleaned.upper().replace("\u2010", "-").replace("\u2011", "-").replace("\u2013", "-").replace("\u2014", "-")
+    normalized = (
+        cleaned.upper()
+        .replace("\u2010", "-")
+        .replace("\u2011", "-")
+        .replace("\u2013", "-")
+        .replace("\u2014", "-")
+    )
     if not _CVE_RE.match(normalized) and not _EIP_RE.match(normalized):
         raise ValidationError(
             f"Invalid vulnerability ID format: '{raw}'. "
@@ -107,7 +121,13 @@ def validate_vuln_id(raw: str) -> str:
 def validate_cve_id(raw: str) -> str:
     """Validate and normalize a CVE ID specifically (for exploit search cve= filter)."""
     cleaned = clean_string(raw, max_len=20)
-    normalized = cleaned.upper().replace("\u2010", "-").replace("\u2011", "-").replace("\u2013", "-").replace("\u2014", "-")
+    normalized = (
+        cleaned.upper()
+        .replace("\u2010", "-")
+        .replace("\u2011", "-")
+        .replace("\u2013", "-")
+        .replace("\u2014", "-")
+    )
     if not _CVE_RE.match(normalized):
         raise ValidationError(
             f"Invalid CVE ID format: '{raw}'. Expected: CVE-YYYY-NNNNN (e.g. CVE-2024-3400)"
@@ -118,6 +138,7 @@ def validate_cve_id(raw: str) -> str:
 # ---------------------------------------------------------------------------
 # Numeric validators
 # ---------------------------------------------------------------------------
+
 
 def validate_exploit_id(raw: Any) -> int:
     """Validate exploit ID as a positive integer."""
@@ -159,6 +180,7 @@ def validate_year(raw: Any) -> int:
     except (TypeError, ValueError) as exc:
         raise ValidationError(f"year must be an integer, got: '{raw}'") from exc
     import datetime
+
     max_year = datetime.date.today().year + 1
     if val < 1999 or val > max_year:
         raise ValidationError(f"year must be 1999-{max_year}, got: {val}")
@@ -199,13 +221,12 @@ def validate_per_page(raw: Any) -> int:
 # Enum validators
 # ---------------------------------------------------------------------------
 
+
 def validate_severity(raw: str) -> str:
     """Validate severity is one of the allowed values."""
     cleaned = clean_string(raw).lower()
     if cleaned not in _SEVERITIES:
-        raise ValidationError(
-            f"Invalid severity: '{raw}'. Must be one of: {', '.join(sorted(_SEVERITIES))}"
-        )
+        raise ValidationError(f"Invalid severity: '{raw}'. Must be one of: {', '.join(sorted(_SEVERITIES))}")
     return cleaned
 
 
@@ -214,9 +235,7 @@ def validate_sort(raw: str) -> str:
     cleaned = clean_string(raw).lower()
     canonical = _VULNERABILITY_SORT_ALIASES.get(cleaned)
     if canonical is None:
-        raise ValidationError(
-            f"Invalid sort: '{raw}'. Must be one of: {', '.join(sorted(_SORT_OPTIONS))}"
-        )
+        raise ValidationError(f"Invalid sort: '{raw}'. Must be one of: {', '.join(sorted(_SORT_OPTIONS))}")
     return canonical
 
 
@@ -234,9 +253,7 @@ def validate_ecosystem(raw: str) -> str:
     """Validate ecosystem name."""
     cleaned = clean_string(raw).lower()
     if cleaned not in _ECOSYSTEMS:
-        raise ValidationError(
-            f"Invalid ecosystem: '{raw}'. Must be one of: {', '.join(sorted(_ECOSYSTEMS))}"
-        )
+        raise ValidationError(f"Invalid ecosystem: '{raw}'. Must be one of: {', '.join(sorted(_ECOSYSTEMS))}")
     return cleaned
 
 
@@ -244,9 +261,7 @@ def validate_source(raw: str) -> str:
     """Validate exploit source name."""
     cleaned = clean_string(raw).lower()
     if cleaned not in _SOURCES:
-        raise ValidationError(
-            f"Invalid source: '{raw}'. Must be one of: {', '.join(sorted(_SOURCES))}"
-        )
+        raise ValidationError(f"Invalid source: '{raw}'. Must be one of: {', '.join(sorted(_SOURCES))}")
     return cleaned
 
 
@@ -312,6 +327,7 @@ def validate_reliability(raw: str) -> str:
 # String validators
 # ---------------------------------------------------------------------------
 
+
 def validate_query(raw: str) -> str:
     """Validate search query string."""
     return clean_string(raw, max_len=MAX_QUERY_LEN)
@@ -354,6 +370,7 @@ def validate_file_path(raw: str) -> str:
 # ---------------------------------------------------------------------------
 # Composite validators
 # ---------------------------------------------------------------------------
+
 
 def validate_technologies(raw: str) -> list[str]:
     """Validate comma-separated technology list for audit_stack."""

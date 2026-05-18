@@ -53,9 +53,7 @@ def main() -> None:
         data["version"] = version
         for pkg in data.get("packages", []):
             pkg["version"] = version
-        server_json.write_text(
-            json.dumps(data, indent=2) + "\n", encoding="utf-8"
-        )
+        server_json.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
     print(f"Bumped version to {version}")
 

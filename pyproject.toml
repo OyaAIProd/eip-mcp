@@ -61,6 +61,17 @@ extend-exclude = [
     "*.egg-info",
 ]
 
+[tool.ruff.format]
+# Use ruff's Black-compatible formatter so the project has a single canonical
+# code style.  Line length is inherited from [tool.ruff] above (110) so the
+# formatter and linter agree.  Run `make fmt` (or `ruff format`) from the repo
+# root before committing.
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "lf"
+docstring-code-format = false
+
 [tool.ruff.lint]
 select = [
     "E",    # pycodestyle errors

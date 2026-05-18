@@ -105,13 +105,18 @@ def record(tool_name, duration_ms):
 
 # ─── Timing Tests ─────────────────────────────────────────────────────────
 
+
 def init_session(base_url):
     """Initialize MCP session."""
-    _send("initialize", {
-        "protocolVersion": "2025-03-26",
-        "capabilities": {},
-        "clientInfo": {"name": "timing-suite", "version": "1.0"},
-    }, base_url)
+    _send(
+        "initialize",
+        {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": {"name": "timing-suite", "version": "1.0"},
+        },
+        base_url,
+    )
     _send("notifications/initialized", {}, base_url)
     print("Session initialized.\n")
 
@@ -126,18 +131,40 @@ def run_timing_tests(base_url, rounds=3):
         ("check_health", {}, "Health check"),
         ("list_vendors", {}, "Vendor list (cached in DB?)"),
         ("list_cwes", {}, "CWE list"),
-
         # --- Searches (varying complexity) ---
         ("search_vulnerabilities", {"query": "log4j", "per_page": 5}, "Search: log4j (text search)"),
-        ("search_vulnerabilities", {"severity": "critical", "has_exploits": True, "per_page": 5}, "Search: critical+exploits"),
-        ("search_vulnerabilities", {"vendor": "fortinet", "is_kev": True, "per_page": 5}, "Search: fortinet+kev"),
-        ("search_vulnerabilities", {"min_cvss": 9.0, "min_epss": 0.9, "per_page": 3}, "Search: high CVSS+EPSS"),
-        ("search_vulnerabilities", {"vendor": "microsoft", "sort": "epss_desc", "per_page": 10}, "Search: MS sorted by EPSS"),
+        (
+            "search_vulnerabilities",
+            {"severity": "critical", "has_exploits": True, "per_page": 5},
+            "Search: critical+exploits",
+        ),
+        (
+            "search_vulnerabilities",
+            {"vendor": "fortinet", "is_kev": True, "per_page": 5},
+            "Search: fortinet+kev",
+        ),
+        (
+            "search_vulnerabilities",
+            {"min_cvss": 9.0, "min_epss": 0.9, "per_page": 3},
+            "Search: high CVSS+EPSS",
+        ),
+        (
+            "search_vulnerabilities",
+            {"vendor": "microsoft", "sort": "epss_desc", "per_page": 10},
+            "Search: MS sorted by EPSS",
+        ),
         ("search_exploits", {"source": "metasploit", "per_page": 5}, "Exploits: metasploit source"),
-        ("search_exploits", {"attack_type": "RCE", "reliability": "reliable", "per_page": 5}, "Exploits: reliable RCE"),
+        (
+            "search_exploits",
+            {"attack_type": "RCE", "reliability": "reliable", "per_page": 5},
+            "Exploits: reliable RCE",
+        ),
         ("search_exploits", {"cve": "CVE-2024-3400", "per_page": 5}, "Exploits: by CVE"),
-        ("search_exploits", {"min_stars": 100, "sort": "stars_desc", "per_page": 5}, "Exploits: popular (100+ stars)"),
-
+        (
+            "search_exploits",
+            {"min_stars": 100, "sort": "stars_desc", "per_page": 5},
+            "Exploits: popular (100+ stars)",
+        ),
         # --- Detail lookups (single resource) ---
         ("get_vulnerability", {"cve_id": "CVE-2024-3400"}, "Detail: CVE-2024-3400 (PAN-OS)"),
         ("get_vulnerability", {"cve_id": "CVE-2021-44228"}, "Detail: Log4Shell"),
@@ -146,7 +173,6 @@ def run_timing_tests(base_url, rounds=3):
         ("list_products", {"vendor": "microsoft"}, "Products for Microsoft"),
         ("lookup_alt_id", {"alt_id": "EDB-48537"}, "Lookup ExploitDB alt ID"),
         ("get_nuclei_templates", {"cve_id": "CVE-2024-3400"}, "Nuclei templates"),
-
         # --- Heavy operations ---
         ("audit_stack", {"technologies": "nginx, postgresql, node.js"}, "Audit stack (3 techs)"),
         ("generate_finding", {"cve_id": "CVE-2024-3400", "target": "fw.example.com"}, "Generate finding"),
@@ -178,7 +204,7 @@ def run_timing_tests(base_url, rounds=3):
         # Call twice in quick succession
         _, _, dur1 = call_tool_timed(tool_name, args, base_url)
         _, _, dur2 = call_tool_timed(tool_name, args, base_url)
-        print(f"  Call 1: {dur1:7.0f}ms   Call 2: {dur2:7.0f}ms   Δ: {dur2-dur1:+.0f}ms   {desc}")
+        print(f"  Call 1: {dur1:7.0f}ms   Call 2: {dur2:7.0f}ms   Δ: {dur2 - dur1:+.0f}ms   {desc}")
         record(f"dup:{desc}:1", dur1)
         record(f"dup:{desc}:2", dur2)
         time.sleep(0.5)
@@ -208,7 +234,14 @@ def print_report():
             categories["LIGHTWEIGHT LOOKUPS"].append((key, durations))
         elif "Search" in key or "Exploit" in key:
             categories["SEARCH QUERIES"].append((key, durations))
-        elif "Detail" in key or "CWE" in key or "Author" in key or "Products" in key or "Lookup" in key or "Nuclei" in key:
+        elif (
+            "Detail" in key
+            or "CWE" in key
+            or "Author" in key
+            or "Products" in key
+            or "Lookup" in key
+            or "Nuclei" in key
+        ):
             categories["DETAIL LOOKUPS"].append((key, durations))
         else:
             categories["HEAVY OPERATIONS"].append((key, durations))
@@ -264,13 +297,18 @@ def print_report():
                 d1 = vals[0][1]
                 d2 = vals[1][1]
                 display = base.replace("dup:", "")
-                verdict = f"No speedup (both ~{(d1+d2)/2:.0f}ms)" if abs(d1-d2) < 50 else f"Δ={d2-d1:+.0f}ms"
+                verdict = (
+                    f"No speedup (both ~{(d1 + d2) / 2:.0f}ms)"
+                    if abs(d1 - d2) < 50
+                    else f"Δ={d2 - d1:+.0f}ms"
+                )
                 print(f"    {display:<45} 1st: {d1:.0f}ms  2nd: {d2:.0f}ms  {verdict}")
 
     print("\n" + "=" * 80)
 
 
 # ─── Main ─────────────────────────────────────────────────────────────────
+
 
 def main():
     parser = argparse.ArgumentParser()

@@ -181,6 +181,7 @@ _RATE_LIMITER = RateLimiter(_MAX_CALLS, _CALL_PERIOD_S)
 # Tool definitions
 # ---------------------------------------------------------------------------
 
+
 # All EIP tools are read-only lookups against an external HTTP API.
 # Calling the same tool twice with the same args yields equivalent results
 # (modulo upstream data refreshes), and none of them mutate remote state.
@@ -235,24 +236,96 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "query": {"type": "string", "maxLength": 200, "description": "Search keywords (e.g. 'apache httpd', 'log4j'). Optional if filters are provided."},
-                "severity": {"type": "string", "enum": ["critical", "high", "medium", "low"], "description": "Filter by severity level"},
-                "has_exploits": {"type": "boolean", "description": "Only return CVEs with public exploit code"},
-                "is_kev": {"type": "boolean", "description": "Only return CISA Known Exploited Vulnerabilities"},
-                "any_exploited": {"type": "boolean", "description": "Only return CVEs exploited in the wild (CISA KEV + VulnCheck KEV + InTheWild.io)"},
-                "ransomware": {"type": "boolean", "description": "Only return CVEs with confirmed ransomware campaign use"},
-                "has_nuclei": {"type": "boolean", "description": "Only return CVEs with Nuclei scanner templates"},
-                "vendor": {"type": "string", "maxLength": 100, "description": "Filter by vendor name (e.g. 'microsoft', 'fortinet')"},
-                "product": {"type": "string", "maxLength": 100, "description": "Filter by product name (e.g. 'exchange', 'pan-os')"},
-                "ecosystem": {"type": "string", "enum": ["npm", "pip", "maven", "go", "crates", "nuget", "rubygems", "composer"], "description": "Filter by package ecosystem"},
-                "cwe": {"type": "string", "pattern": _CWE_PATTERN, "maxLength": 12, "description": "Filter by CWE ID (e.g. '79' or 'CWE-79')"},
-                "min_cvss": {"type": "number", "minimum": 0, "maximum": 10, "description": "Minimum CVSS v3 score (0-10)"},
-                "min_score": {"type": "number", "minimum": 0, "maximum": 10, "description": "Minimum score for the selected score_version (0-10)"},
-                "score_version": {"type": "string", "enum": ["v3", "v4", "effective"], "description": "Score family for min_score / score_desc"},
-                "min_epss": {"type": "number", "minimum": 0, "maximum": 1, "description": "Minimum EPSS score (0-1)"},
-                "year": {"type": "integer", "minimum": 1999, "maximum": 2030, "description": "Filter by CVE year (e.g. 2024)"},
-                "date_from": {"type": "string", "pattern": _DATE_PATTERN, "description": "Start date for CVE publication (YYYY-MM-DD)"},
-                "date_to": {"type": "string", "pattern": _DATE_PATTERN, "description": "End date for CVE publication (YYYY-MM-DD)"},
+                "query": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Search keywords (e.g. 'apache httpd', 'log4j'). Optional if filters are provided.",
+                },
+                "severity": {
+                    "type": "string",
+                    "enum": ["critical", "high", "medium", "low"],
+                    "description": "Filter by severity level",
+                },
+                "has_exploits": {
+                    "type": "boolean",
+                    "description": "Only return CVEs with public exploit code",
+                },
+                "is_kev": {
+                    "type": "boolean",
+                    "description": "Only return CISA Known Exploited Vulnerabilities",
+                },
+                "any_exploited": {
+                    "type": "boolean",
+                    "description": "Only return CVEs exploited in the wild (CISA KEV + VulnCheck KEV + InTheWild.io)",
+                },
+                "ransomware": {
+                    "type": "boolean",
+                    "description": "Only return CVEs with confirmed ransomware campaign use",
+                },
+                "has_nuclei": {
+                    "type": "boolean",
+                    "description": "Only return CVEs with Nuclei scanner templates",
+                },
+                "vendor": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Filter by vendor name (e.g. 'microsoft', 'fortinet')",
+                },
+                "product": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Filter by product name (e.g. 'exchange', 'pan-os')",
+                },
+                "ecosystem": {
+                    "type": "string",
+                    "enum": ["npm", "pip", "maven", "go", "crates", "nuget", "rubygems", "composer"],
+                    "description": "Filter by package ecosystem",
+                },
+                "cwe": {
+                    "type": "string",
+                    "pattern": _CWE_PATTERN,
+                    "maxLength": 12,
+                    "description": "Filter by CWE ID (e.g. '79' or 'CWE-79')",
+                },
+                "min_cvss": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10,
+                    "description": "Minimum CVSS v3 score (0-10)",
+                },
+                "min_score": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10,
+                    "description": "Minimum score for the selected score_version (0-10)",
+                },
+                "score_version": {
+                    "type": "string",
+                    "enum": ["v3", "v4", "effective"],
+                    "description": "Score family for min_score / score_desc",
+                },
+                "min_epss": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "Minimum EPSS score (0-1)",
+                },
+                "year": {
+                    "type": "integer",
+                    "minimum": 1999,
+                    "maximum": 2030,
+                    "description": "Filter by CVE year (e.g. 2024)",
+                },
+                "date_from": {
+                    "type": "string",
+                    "pattern": _DATE_PATTERN,
+                    "description": "Start date for CVE publication (YYYY-MM-DD)",
+                },
+                "date_to": {
+                    "type": "string",
+                    "pattern": _DATE_PATTERN,
+                    "description": "End date for CVE publication (YYYY-MM-DD)",
+                },
                 "sort": {
                     "type": "string",
                     "enum": [
@@ -291,7 +364,12 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "cve_id": {"type": "string", "pattern": _CVE_OR_EIP_PATTERN, "maxLength": 20, "description": "CVE or EIP identifier (e.g. 'CVE-2024-3400' or 'EIP-2026-12345')"},
+                "cve_id": {
+                    "type": "string",
+                    "pattern": _CVE_OR_EIP_PATTERN,
+                    "maxLength": 20,
+                    "description": "CVE or EIP identifier (e.g. 'CVE-2024-3400' or 'EIP-2026-12345')",
+                },
             },
             "required": ["cve_id"],
         },
@@ -310,7 +388,12 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "exploit_id": {"type": "integer", "minimum": 1, "maximum": 2**31, "description": "Platform exploit ID (the [id=XXXXX] number from results — NOT the EDB number)"},
+                "exploit_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2**31,
+                    "description": "Platform exploit ID (the [id=XXXXX] number from results — NOT the EDB number)",
+                },
                 "file_path": {
                     "type": "string",
                     "description": "Relative path inside the exploit archive (optional — auto-selects if omitted). Absolute paths and traversal patterns are rejected.",
@@ -337,7 +420,12 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "exploit_id": {"type": "integer", "minimum": 1, "maximum": 2**31, "description": "Platform exploit ID (the [id=XXXXX] number from results — NOT the EDB number)"},
+                "exploit_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2**31,
+                    "description": "Platform exploit ID (the [id=XXXXX] number from results — NOT the EDB number)",
+                },
             },
             "required": ["exploit_id"],
         },
@@ -354,7 +442,12 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "cve_id": {"type": "string", "pattern": _CVE_OR_EIP_PATTERN, "maxLength": 20, "description": "CVE or EIP identifier (e.g. 'CVE-2024-27198')"},
+                "cve_id": {
+                    "type": "string",
+                    "pattern": _CVE_OR_EIP_PATTERN,
+                    "maxLength": 20,
+                    "description": "CVE or EIP identifier (e.g. 'CVE-2024-27198')",
+                },
             },
             "required": ["cve_id"],
         },
@@ -401,19 +494,69 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "source": {"type": "string", "enum": sorted(validators._SOURCES), "description": "Filter by source"},
-                "language": {"type": "string", "maxLength": 40, "description": "Filter by language: python, ruby, go, c, etc."},
-                "llm_classification": {"type": "string", "enum": sorted(validators._LLM_CLASSIFICATIONS), "description": "Filter by LLM classification"},
-                "attack_type": {"type": "string", "enum": ["RCE", "SQLi", "XSS", "DoS", "LPE", "auth_bypass", "info_leak", "deserialization", "other"], "description": "Filter by attack type from AI analysis (case-insensitive on input; canonical casing returned)"},
-                "complexity": {"type": "string", "enum": sorted(validators._COMPLEXITIES), "description": "Filter by exploit complexity"},
-                "reliability": {"type": "string", "enum": sorted(validators._RELIABILITIES), "description": "Filter by exploit reliability"},
-                "requires_auth": {"type": "boolean", "description": "Filter by whether exploit requires authentication"},
+                "source": {
+                    "type": "string",
+                    "enum": sorted(validators._SOURCES),
+                    "description": "Filter by source",
+                },
+                "language": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "description": "Filter by language: python, ruby, go, c, etc.",
+                },
+                "llm_classification": {
+                    "type": "string",
+                    "enum": sorted(validators._LLM_CLASSIFICATIONS),
+                    "description": "Filter by LLM classification",
+                },
+                "attack_type": {
+                    "type": "string",
+                    "enum": [
+                        "RCE",
+                        "SQLi",
+                        "XSS",
+                        "DoS",
+                        "LPE",
+                        "auth_bypass",
+                        "info_leak",
+                        "deserialization",
+                        "other",
+                    ],
+                    "description": "Filter by attack type from AI analysis (case-insensitive on input; canonical casing returned)",
+                },
+                "complexity": {
+                    "type": "string",
+                    "enum": sorted(validators._COMPLEXITIES),
+                    "description": "Filter by exploit complexity",
+                },
+                "reliability": {
+                    "type": "string",
+                    "enum": sorted(validators._RELIABILITIES),
+                    "description": "Filter by exploit reliability",
+                },
+                "requires_auth": {
+                    "type": "boolean",
+                    "description": "Filter by whether exploit requires authentication",
+                },
                 "author": {"type": "string", "maxLength": 200, "description": "Filter by author name"},
                 "min_stars": {"type": "integer", "minimum": 0, "description": "Minimum GitHub stars"},
                 "has_code": {"type": "boolean", "description": "Only exploits with downloadable code"},
-                "cve": {"type": "string", "pattern": _CVE_ID_PATTERN, "maxLength": 20, "description": "Filter by CVE ID (e.g. 'CVE-2024-3400') — returns all exploits for that CVE"},
-                "vendor": {"type": "string", "maxLength": 100, "description": "Filter by vendor name (e.g. 'mitel', 'fortinet') — returns exploits for all CVEs affecting that vendor"},
-                "product": {"type": "string", "maxLength": 100, "description": "Filter by product name (e.g. 'micollab', 'pan-os')"},
+                "cve": {
+                    "type": "string",
+                    "pattern": _CVE_ID_PATTERN,
+                    "maxLength": 20,
+                    "description": "Filter by CVE ID (e.g. 'CVE-2024-3400') — returns all exploits for that CVE",
+                },
+                "vendor": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Filter by vendor name (e.g. 'mitel', 'fortinet') — returns exploits for all CVEs affecting that vendor",
+                },
+                "product": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Filter by product name (e.g. 'micollab', 'pan-os')",
+                },
                 "sort": {"type": "string", "enum": ["newest", "stars_desc"], "description": "Sort order"},
                 "page": _PAGE_SCHEMA,
                 "per_page": _per_page_schema(maximum=25, default=10),
@@ -448,7 +591,12 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "author_name": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Author name (e.g. 'Chocapikk')"},
+                "author_name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Author name (e.g. 'Chocapikk')",
+                },
             },
             "required": ["author_name"],
         },
@@ -474,7 +622,12 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "cwe_id": {"type": "string", "pattern": _CWE_PATTERN, "maxLength": 12, "description": "CWE identifier (e.g. 'CWE-79' or '79')"},
+                "cwe_id": {
+                    "type": "string",
+                    "pattern": _CWE_PATTERN,
+                    "maxLength": 12,
+                    "description": "CWE identifier (e.g. 'CWE-79' or '79')",
+                },
             },
             "required": ["cwe_id"],
         },
@@ -502,7 +655,12 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "vendor": {"type": "string", "minLength": 1, "maxLength": 100, "description": "Vendor name (e.g. 'microsoft', 'apache', 'fortinet')"},
+                "vendor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Vendor name (e.g. 'microsoft', 'apache', 'fortinet')",
+                },
             },
             "required": ["vendor"],
         },
@@ -519,7 +677,12 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "alt_id": {"type": "string", "minLength": 1, "maxLength": 100, "description": "Alternate ID (e.g. 'EDB-48537', 'GHSA-jfh8-c2jp-5v3q')"},
+                "alt_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Alternate ID (e.g. 'EDB-48537', 'GHSA-jfh8-c2jp-5v3q')",
+                },
             },
             "required": ["alt_id"],
         },
@@ -567,9 +730,22 @@ TOOLS = [
         inputSchema={
             "type": "object",
             "properties": {
-                "cve_id": {"type": "string", "pattern": _CVE_OR_EIP_PATTERN, "maxLength": 20, "description": "CVE or EIP identifier (e.g. 'CVE-2024-3400')"},
-                "target": {"type": "string", "maxLength": 200, "description": "Target system tested (e.g. 'fw.corp.example.com'). Optional."},
-                "notes": {"type": "string", "maxLength": 200, "description": "Tester notes to include in the finding. Optional."},
+                "cve_id": {
+                    "type": "string",
+                    "pattern": _CVE_OR_EIP_PATTERN,
+                    "maxLength": 20,
+                    "description": "CVE or EIP identifier (e.g. 'CVE-2024-3400')",
+                },
+                "target": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Target system tested (e.g. 'fw.corp.example.com'). Optional.",
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Tester notes to include in the finding. Optional.",
+                },
             },
             "required": ["cve_id"],
         },
@@ -682,9 +858,7 @@ async def handle_list_prompts() -> list[types.Prompt]:
 
 
 @server.get_prompt()
-async def handle_get_prompt(
-    name: str, arguments: dict[str, str] | None
-) -> types.GetPromptResult:
+async def handle_get_prompt(name: str, arguments: dict[str, str] | None) -> types.GetPromptResult:
     args = arguments or {}
     builders = {
         "investigate-cve": _prompt_investigate_cve,
@@ -745,7 +919,7 @@ def _prompt_audit_stack(args: dict[str, str]) -> types.GetPromptResult:
                     text=(
                         f"Audit the following technology stack for exploitable vulnerabilities: {technologies}\n\n"
                         "Follow this workflow:\n"
-                        f"1. Call audit_stack with technologies=\"{technologies}\" to get a risk-sorted "
+                        f'1. Call audit_stack with technologies="{technologies}" to get a risk-sorted '
                         "overview of critical/high severity CVEs with public exploits.\n"
                         "2. For the top 3-5 highest-risk findings (by EPSS score), call get_vulnerability "
                         "to get full details including exploit availability and MITRE ATT&CK techniques.\n\n"
@@ -766,8 +940,8 @@ def _prompt_pentest_finding(args: dict[str, str]) -> types.GetPromptResult:
     cve_id = args.get("cve_id", "CVE-XXXX-XXXXX")
     target = args.get("target", "")
     notes = args.get("notes", "")
-    target_clause = f", target=\"{target}\"" if target else ""
-    notes_clause = f", notes=\"{notes}\"" if notes else ""
+    target_clause = f', target="{target}"' if target else ""
+    notes_clause = f', notes="{notes}"' if notes else ""
     return types.GetPromptResult(
         description=f"Generate pentest finding for {cve_id}",
         messages=[
@@ -815,7 +989,7 @@ def _prompt_threat_landscape(args: dict[str, str]) -> types.GetPromptResult:
                         f'3. Call search_vulnerabilities with vendor="{vendor}"{product_filter}, '
                         'any_exploited=true, sort="epss_desc" to find actively exploited CVEs.\n'
                         f'4. Call search_vulnerabilities with vendor="{vendor}"{product_filter}, '
-                        'ransomware=true to find ransomware-linked CVEs.\n\n'
+                        "ransomware=true to find ransomware-linked CVEs.\n\n"
                         "Present a structured threat landscape report with:\n"
                         "- Overview (total products, total CVEs, KEV count)\n"
                         "- Actively exploited vulnerabilities (sorted by EPSS)\n"
@@ -877,9 +1051,9 @@ def _prompt_trending_threats(args: dict[str, str]) -> types.GetPromptResult:
 
     # Map focus to search parameters
     focus_map = {
-        "kev": ('is_kev=true', "CISA Known Exploited Vulnerabilities"),
-        "ransomware": ('ransomware=true', "ransomware-linked vulnerabilities"),
-        "exploited": ('any_exploited=true', "vulnerabilities exploited in the wild"),
+        "kev": ("is_kev=true", "CISA Known Exploited Vulnerabilities"),
+        "ransomware": ("ransomware=true", "ransomware-linked vulnerabilities"),
+        "exploited": ("any_exploited=true", "vulnerabilities exploited in the wild"),
     }
     filter_param, focus_desc = focus_map.get(focus, focus_map["exploited"])
 
@@ -894,9 +1068,9 @@ def _prompt_trending_threats(args: dict[str, str]) -> types.GetPromptResult:
                         f"Generate a trending threats briefing for the last {days_int} days, "
                         f"focused on {focus_desc}.\n\n"
                         "Follow this workflow:\n"
-                        f"1. Call search_vulnerabilities with {filter_param}, sort=\"newest\", "
+                        f'1. Call search_vulnerabilities with {filter_param}, sort="newest", '
                         f"per_page=10 to find recent {focus_desc}.\n"
-                        "2. Call search_vulnerabilities with has_exploits=true, sort=\"epss_desc\", "
+                        '2. Call search_vulnerabilities with has_exploits=true, sort="epss_desc", '
                         "per_page=10, min_epss=0.5 to find CVEs most likely to be exploited soon.\n"
                         "3. For the top 3 most critical findings, call get_vulnerability to get full "
                         "details and exploit landscape.\n\n"
@@ -988,6 +1162,7 @@ def _tool_result(text: str, *, is_error: bool) -> Any:
 # Tool dispatch
 # ---------------------------------------------------------------------------
 
+
 def _dispatch(name: str, args: dict[str, Any]) -> str:
     if name == "search_vulnerabilities":
         return _tool_search(args)
@@ -1030,6 +1205,7 @@ def _dispatch(name: str, args: dict[str, Any]) -> str:
 # ---------------------------------------------------------------------------
 # Core tool handlers
 # ---------------------------------------------------------------------------
+
 
 def _copy_bool_arg(args: dict[str, Any], params: dict[str, Any], key: str) -> None:
     """Copy tri-state boolean args (`True`/`False`/omitted) into API params."""
@@ -1122,13 +1298,15 @@ def _tool_get_code(args: dict) -> str:
                 )
             if source_url:
                 return (
-                    f"No local code files found for exploit {exploit_id}.\n"
-                    f"Upstream source URL: {source_url}"
+                    f"No local code files found for exploit {exploit_id}.\nUpstream source URL: {source_url}"
                 )
             return f"No code files found for exploit {exploit_id}."
         file_path = _pick_main_file(files)
         if not file_path:
-            return formatters.format_exploit_files(files, exploit_id) + "\n\nSpecify file_path to view a specific file."
+            return (
+                formatters.format_exploit_files(files, exploit_id)
+                + "\n\nSpecify file_path to view a specific file."
+            )
 
     code = api_client.get_exploit_code(exploit_id, file_path)
     return formatters.format_exploit_code(code, file_path)
@@ -1162,6 +1340,7 @@ def _tool_health() -> str:
 # ---------------------------------------------------------------------------
 # Browse tool handlers (new endpoints)
 # ---------------------------------------------------------------------------
+
 
 def _tool_search_exploits(args: dict) -> str:
     params: dict[str, Any] = {}
@@ -1208,7 +1387,9 @@ def _tool_search_exploits(args: dict) -> str:
         params["per_page"] = 10
 
     if not params or all(k in ("per_page", "page", "sort") for k in params):
-        raise ValidationError("Provide at least one filter (source, language, cve, vendor, attack_type, etc.).")
+        raise ValidationError(
+            "Provide at least one filter (source, language, cve, vendor, attack_type, etc.)."
+        )
 
     data = api_client.search_exploits(params)
     return formatters.format_exploit_search(data)
@@ -1222,9 +1403,7 @@ def _tool_list_authors(args: dict) -> str:
         try:
             val = int(args["per_page"])
         except (TypeError, ValueError) as exc:
-            raise ValidationError(
-                f"per_page must be an integer, got: '{args['per_page']}'"
-            ) from exc
+            raise ValidationError(f"per_page must be an integer, got: '{args['per_page']}'") from exc
         if val < 1 or val > 50:
             raise ValidationError(f"per_page must be 1-50, got: {val}")
         params["per_page"] = val
@@ -1287,6 +1466,7 @@ def _tool_lookup_alt_id(args: dict) -> str:
 # Smart composite tools
 # ---------------------------------------------------------------------------
 
+
 def _tool_audit_stack(args: dict) -> str:
     techs = validators.validate_technologies(args.get("technologies", ""))
     results: dict[str, dict] = {}
@@ -1328,6 +1508,7 @@ def _tool_generate_finding(args: dict) -> str:
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _pick_main_file(files: list[dict[str, Any]]) -> str | None:
     """Auto-select the most relevant exploit file."""
     code_exts = {".py", ".rb", ".go", ".c", ".cpp", ".java", ".js", ".pl", ".php", ".sh", ".ps1"}
@@ -1356,6 +1537,7 @@ def _pick_main_file(files: list[dict[str, Any]]) -> str | None:
 # Entry point — stdio transport
 # ---------------------------------------------------------------------------
 
+
 async def _run_stdio() -> None:
     async with mcp.server.stdio.stdio_server() as (read_stream, write_stream):
         await server.run(
@@ -1375,6 +1557,7 @@ async def _run_stdio() -> None:
 # ---------------------------------------------------------------------------
 # Entry point — Streamable HTTP transport (MCP spec 2025-03-26)
 # ---------------------------------------------------------------------------
+
 
 def _run_http_server(
     *,
@@ -1464,6 +1647,7 @@ def _run_http_server(
     # session_idle_timeout was added in a later SDK release; use it when
     # available so stateful sessions auto-expire after 30 minutes of idle.
     import inspect
+
     _sm_params = inspect.signature(StreamableHTTPSessionManager.__init__).parameters
     if "session_idle_timeout" in _sm_params and not stateless:
         sm_kwargs["session_idle_timeout"] = 1800.0
@@ -1496,8 +1680,7 @@ def _run_http_server(
     _MAX_BODY_BYTES = 1_048_576
 
     _BODY_TOO_LARGE = JSONResponse(
-        {"jsonrpc": "2.0", "id": None,
-         "error": {"code": -32600, "message": "Request too large"}},
+        {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Request too large"}},
         status_code=413,
     )
 
@@ -1564,9 +1747,7 @@ def _run_http_server(
 
             if body_parts or tail_message is not None:
                 buffered = b"".join(body_parts)
-                queue: list[Any] = [
-                    {"type": "http.request", "body": buffered, "more_body": False}
-                ]
+                queue: list[Any] = [{"type": "http.request", "body": buffered, "more_body": False}]
                 if tail_message is not None:
                     queue.append(tail_message)
 
@@ -1584,8 +1765,7 @@ def _run_http_server(
     # Suppress Pydantic/MCP-SDK validation internals in error responses
     # ------------------------------------------------------------------
     _GENERIC_PARSE_ERROR = JSONResponse(
-        {"jsonrpc": "2.0", "id": None,
-         "error": {"code": -32700, "message": "Invalid request"}},
+        {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Invalid request"}},
         status_code=400,
     )
 
@@ -1660,13 +1840,15 @@ def _run_http_server(
 # CLI
 # ---------------------------------------------------------------------------
 
+
 def _parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
         prog="eip-mcp",
         description="MCP server for the Exploit Intelligence Platform",
     )
     p.add_argument(
-        "--version", "-V",
+        "--version",
+        "-V",
         action="version",
         version=f"eip-mcp {__version__}",
     )
@@ -1674,37 +1856,24 @@ def _parse_args() -> argparse.Namespace:
         "--transport",
         choices=["stdio", "streamable-http"],
         default=os.environ.get("EIP_MCP_TRANSPORT", "stdio"),
-        help=(
-            "Transport protocol (default: stdio).  "
-            "Env: EIP_MCP_TRANSPORT"
-        ),
+        help=("Transport protocol (default: stdio).  Env: EIP_MCP_TRANSPORT"),
     )
     p.add_argument(
         "--host",
         default=os.environ.get("EIP_MCP_HOST", "127.0.0.1"),
-        help=(
-            "Bind address for HTTP transport (default: 127.0.0.1).  "
-            "Env: EIP_MCP_HOST"
-        ),
+        help=("Bind address for HTTP transport (default: 127.0.0.1).  Env: EIP_MCP_HOST"),
     )
     p.add_argument(
         "--port",
         type=int,
         default=_int_env("EIP_MCP_PORT", 8080),
-        help=(
-            "Bind port for HTTP transport (default: 8080).  "
-            "Env: EIP_MCP_PORT"
-        ),
+        help=("Bind port for HTTP transport (default: 8080).  Env: EIP_MCP_PORT"),
     )
     p.add_argument(
         "--stateless",
         action="store_true",
-        default=os.environ.get("EIP_MCP_STATELESS", "").lower()
-        in ("1", "true", "yes"),
-        help=(
-            "Disable session tracking (enables horizontal scaling).  "
-            "Env: EIP_MCP_STATELESS"
-        ),
+        default=os.environ.get("EIP_MCP_STATELESS", "").lower() in ("1", "true", "yes"),
+        help=("Disable session tracking (enables horizontal scaling).  Env: EIP_MCP_STATELESS"),
     )
     return p.parse_args()
 
