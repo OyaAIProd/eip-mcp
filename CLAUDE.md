@@ -95,6 +95,29 @@ git push -u origin EXP-<issue-id>
 
 `validators.py` defines all enum allowlists (severities, sources, attack types, etc.). Keep these in sync with the backend API — drift causes silent filter failures.
 
+### Naming Conventions
+
+Naming is enforced by ruff's pep8-naming ruleset (`N`) — `ruff check eip_mcp tests scripts` will fail CI on violations.
+
+| Construct | Convention | Example |
+|---|---|---|
+| Modules / packages | `lower_snake_case` | `eip_mcp`, `api_client.py` |
+| Classes | `PascalCase` | `APIError`, `ValidationError`, `_BodySizeLimitMiddleware` |
+| Functions and methods | `lower_snake_case` (verb-led) | `validate_cve_id`, `format_vuln_detail`, `_run_http_server` |
+| Tool handlers in `server.py` | `_tool_*` (private helper, wired to its MCP tool through `_dispatch()`); name doesn't have to be a literal mirror — several are abbreviated (`get_vulnerability` -> `_tool_get_vuln`, `get_platform_stats` -> `_tool_stats`) | `_tool_search`, `_tool_audit_stack`, `_tool_get_vuln`, `_tool_stats` |
+| API client functions in `api_client.py` | `<verb>_<resource>` | `search_vulns`, `get_exploit_code` |
+| Formatters in `formatters.py` | `format_<thing>` (public) or `_<verb>_<thing>` (helper) | `format_search_results`, `_append_analysis_summary` |
+| Validators in `validators.py` | `validate_<field>` (public) | `validate_cve_id`, `validate_query` |
+| Local variables and parameters | `lower_snake_case` | `cve_id`, `per_page` |
+| Module-level constants | `UPPER_SNAKE_CASE` (optionally `_`-prefixed for private) | `MAX_CODE_SIZE`, `_SOURCES`, `_CVE_ID_PATTERN`, `_INSTRUCTIONS` |
+| Private / internal symbols | leading underscore | `_dispatch`, `_PAGE_SCHEMA`, `_ro_annotations` |
+| Type variables | `PascalCase`, single short capital preferred | `T`, `Tool` |
+| Environment variables | `EIP_*` for the API, `EIP_MCP_*` for the server | `EIP_API_KEY`, `EIP_MCP_MAX_CALLS` |
+| MCP tool names (wire) | `lower_snake_case`; mapped to a `_tool_*` handler via `_dispatch()` (the handler name is not required to be identical) | `search_vulnerabilities`, `audit_stack`, `get_platform_stats` |
+| MCP prompt names (wire) | `kebab-case` | `investigate-cve`, `audit-stack` |
+| Tests | `tests/test_<area>.py` with `test_<behavior>` functions | `tests/test_mcp_tools.py::test_search_vulnerabilities_returns_results` |
+| Branches | `EXP-<issue-id>[-short-slug]` | `EXP-readiness-naming` |
+
 ### Running Tests
 
 Default regression tests:
