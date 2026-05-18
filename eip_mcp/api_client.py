@@ -93,9 +93,12 @@ def _handle(resp: httpx.Response) -> dict[str, Any]:
     if resp.status_code >= 400:
         raise APIError(resp.status_code, f"HTTP {resp.status_code}")
     try:
-        return resp.json()
+        decoded = resp.json()
     except Exception as exc:
         raise APIError(resp.status_code, "Invalid JSON response from API") from exc
+    if not isinstance(decoded, dict):
+        raise APIError(resp.status_code, "Unexpected JSON shape from API (expected object)")
+    return decoded
 
 
 def _redirect_params(next_url: str, params: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -156,13 +159,17 @@ def get_vuln_detail(cve_id: str) -> dict[str, Any]:
 def list_exploit_files(exploit_id: int) -> list[dict[str, Any]]:
     """List files in an exploit archive."""
     data = _request_json(f"/api/v1/exploits/{exploit_id}/files")
-    return data.get("files", [])
+    files = data.get("files", [])
+    if not isinstance(files, list):
+        return []
+    return [f for f in files if isinstance(f, dict)]
 
 
 def get_exploit_code(exploit_id: int, file_path: str) -> str:
     """Get source code content for a file in an exploit."""
     data = _request_json(f"/api/v1/exploits/{exploit_id}/code", params={"file": file_path})
-    return data.get("content", "")
+    content = data.get("content", "")
+    return content if isinstance(content, str) else ""
 
 
 def get_stats() -> dict[str, Any]:

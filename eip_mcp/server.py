@@ -914,7 +914,7 @@ def _prompt_trending_threats(args: dict[str, str]) -> types.GetPromptResult:
 
 
 @server.call_tool()
-async def handle_call_tool(name: str, arguments: dict[str, Any] | None):
+async def handle_call_tool(name: str, arguments: dict[str, Any] | None) -> Any:
     """Route tool calls to handlers with validation and error handling.
 
     Notes:
@@ -969,7 +969,7 @@ async def handle_call_tool(name: str, arguments: dict[str, Any] | None):
 
 def _tool_result(text: str, *, is_error: bool) -> Any:
     """Build a CallTool result with explicit error signaling when supported."""
-    content = [types.TextContent(type="text", text=text)]
+    content: list[Any] = [types.TextContent(type="text", text=text)]
 
     # Newer MCP SDKs expose CallToolResult (with an isError field) which clients
     # use to distinguish normal output from failures.
@@ -978,7 +978,7 @@ def _tool_result(text: str, *, is_error: bool) -> Any:
             return types.CallToolResult(content=content, isError=is_error)
         except TypeError:
             # Some SDK versions may use snake_case; keep compatibility.
-            return types.CallToolResult(content=content, is_error=is_error)  # type: ignore[arg-type]
+            return types.CallToolResult(content=content, is_error=is_error)  # type: ignore[call-arg]
 
     # Fallback for older SDKs.
     return content
@@ -1328,7 +1328,7 @@ def _tool_generate_finding(args: dict) -> str:
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _pick_main_file(files: list[dict]) -> str | None:
+def _pick_main_file(files: list[dict[str, Any]]) -> str | None:
     """Auto-select the most relevant exploit file."""
     code_exts = {".py", ".rb", ".go", ".c", ".cpp", ".java", ".js", ".pl", ".php", ".sh", ".ps1"}
     code_files = [f for f in files if any(f["path"].endswith(ext) for ext in code_exts)]
@@ -1337,17 +1337,17 @@ def _pick_main_file(files: list[dict]) -> str | None:
     for pattern in ("exploit", "poc", "main", "scan", "vuln", "rce"):
         for f in code_files:
             if pattern in f["path"].lower():
-                return f["path"]
+                return str(f["path"])
 
     if code_files:
-        return max(code_files, key=lambda f: f.get("size", 0))["path"]
+        return str(max(code_files, key=lambda f: f.get("size", 0))["path"])
 
     non_readme = [f for f in readable_files if "readme" not in f["path"].lower()]
     if non_readme:
-        return max(non_readme, key=lambda f: f.get("size", 0))["path"]
+        return str(max(non_readme, key=lambda f: f.get("size", 0))["path"])
 
     if readable_files:
-        return max(readable_files, key=lambda f: f.get("size", 0))["path"]
+        return str(max(readable_files, key=lambda f: f.get("size", 0))["path"])
 
     return None
 
@@ -1649,7 +1649,7 @@ def _run_http_server(
     secured_app = _BodySizeLimitMiddleware(_ErrorSanitiserMiddleware(cors_app))
 
     uvicorn.run(
-        secured_app,  # type: ignore[arg-type]
+        secured_app,
         host=host,
         port=port,
         log_level="warning",

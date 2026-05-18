@@ -7,6 +7,7 @@ Reject early, reject loud.
 from __future__ import annotations
 
 import re
+from typing import Any
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -118,7 +119,7 @@ def validate_cve_id(raw: str) -> str:
 # Numeric validators
 # ---------------------------------------------------------------------------
 
-def validate_exploit_id(raw) -> int:
+def validate_exploit_id(raw: Any) -> int:
     """Validate exploit ID as a positive integer."""
     try:
         val = int(raw)
@@ -129,7 +130,7 @@ def validate_exploit_id(raw) -> int:
     return val
 
 
-def validate_cvss(raw) -> float:
+def validate_cvss(raw: Any) -> float:
     """Validate CVSS score (0.0-10.0)."""
     try:
         val = float(raw)
@@ -140,7 +141,7 @@ def validate_cvss(raw) -> float:
     return val
 
 
-def validate_epss(raw) -> float:
+def validate_epss(raw: Any) -> float:
     """Validate EPSS score (0.0-1.0)."""
     try:
         val = float(raw)
@@ -151,7 +152,7 @@ def validate_epss(raw) -> float:
     return val
 
 
-def validate_year(raw) -> int:
+def validate_year(raw: Any) -> int:
     """Validate CVE year (1999 through current year + 1)."""
     try:
         val = int(raw)
@@ -172,7 +173,7 @@ def validate_date(raw: str) -> str:
     return cleaned
 
 
-def validate_page(raw) -> int:
+def validate_page(raw: Any) -> int:
     """Validate page number (1+)."""
     try:
         val = int(raw)
@@ -183,7 +184,7 @@ def validate_page(raw) -> int:
     return val
 
 
-def validate_per_page(raw) -> int:
+def validate_per_page(raw: Any) -> int:
     """Validate per_page (1-25 for MCP, keep AI context manageable)."""
     try:
         val = int(raw)
@@ -264,7 +265,7 @@ def validate_llm_classification(raw: str) -> str:
     return cleaned
 
 
-def validate_min_stars(raw) -> int:
+def validate_min_stars(raw: Any) -> int:
     """Validate min_stars as a non-negative integer."""
     try:
         val = int(raw)
