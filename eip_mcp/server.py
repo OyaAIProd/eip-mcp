@@ -1677,9 +1677,9 @@ def _run_http_server(
     # ------------------------------------------------------------------
     # Request body size limit (1 MB)
     # ------------------------------------------------------------------
-    _MAX_BODY_BYTES = 1_048_576
+    _max_body_bytes = 1_048_576
 
-    _BODY_TOO_LARGE = JSONResponse(
+    _body_too_large = JSONResponse(
         {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Request too large"}},
         status_code=413,
     )
@@ -1704,8 +1704,8 @@ def _run_http_server(
             for key, value in scope.get("headers", []):
                 if key == b"content-length":
                     try:
-                        if int(value) > _MAX_BODY_BYTES:
-                            await _BODY_TOO_LARGE(scope, receive, send)
+                        if int(value) > _max_body_bytes:
+                            await _body_too_large(scope, receive, send)
                             return
                     except (ValueError, TypeError):
                         pass
@@ -1733,13 +1733,13 @@ def _run_http_server(
 
                     chunk = message.get("body", b"") or b""
                     total += len(chunk)
-                    if total > _MAX_BODY_BYTES:
+                    if total > _max_body_bytes:
                         # Drain the remainder to keep the connection tidy.
                         while message.get("more_body", False):
                             message = await receive()
                             if message.get("type") != "http.request":
                                 break
-                        await _BODY_TOO_LARGE(scope, receive, send)
+                        await _body_too_large(scope, receive, send)
                         return
 
                     body_parts.append(chunk)
@@ -1764,7 +1764,7 @@ def _run_http_server(
     # ------------------------------------------------------------------
     # Suppress Pydantic/MCP-SDK validation internals in error responses
     # ------------------------------------------------------------------
-    _GENERIC_PARSE_ERROR = JSONResponse(
+    _generic_parse_error = JSONResponse(
         {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Invalid request"}},
         status_code=400,
     )
@@ -1797,7 +1797,7 @@ def _run_http_server(
                         response_started = True
                         return
                 if message["type"] == "http.response.body" and response_started:
-                    await _GENERIC_PARSE_ERROR(scope, receive, send)
+                    await _generic_parse_error(scope, receive, send)
                     return
                 await send(message)
 
