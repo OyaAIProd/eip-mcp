@@ -159,11 +159,16 @@ runnable locally via `make check-file-sizes`.  Three caps apply:
 `.gitattributes` reserves Git LFS for common binary patterns (`*.png`,
 `*.zip`, `*.deb`, `*.whl`, …) so if a large binary asset ever does
 need to be committed, you can `git lfs install && git lfs track <path>`
-and check it in without breaking the 1 MiB cap.
+and check it in without breaking the 1 MiB cap.  The byte caps (text
+and binary) are evaluated against the **index pointer-blob size** for
+any path whose `filter` attribute is `lfs`, so a 5 MiB LFS asset
+passes whilst the same 5 MiB file committed without LFS would not.
+The Python line cap is unaffected and still applies to first-party
+`.py` sources.
 
-If a file genuinely needs to be larger, raise the corresponding
-threshold in `scripts/check_file_sizes.py` with a one-line rationale
-in the commit message.
+If a file genuinely needs to be larger (and LFS is not appropriate),
+raise the corresponding threshold in `scripts/check_file_sizes.py`
+with a one-line rationale in the commit message.
 
 ### Running Tests
 

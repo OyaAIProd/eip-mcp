@@ -16,6 +16,14 @@ return (i.e. anything tracked in the repository):
    ``MAX_FILE_BYTES``.  Truly large binary assets belong in Git LFS or
    an external store, not in the regular tree.
 
+LFS-tracked paths (``filter=lfs`` in ``.gitattributes``) are exempt from
+the byte caps in (2) and (3): for those files we compare the size of
+the LFS pointer blob in the index (always tiny), not the smudged
+working-tree file.  This matches the documented promise that you can
+``git lfs track`` a multi-megabyte asset without bumping the cap.  The
+line cap in (1) only applies to ``*.py`` source under first-party
+directories and is unaffected.
+
 The CI workflow runs this script on every PR (see
 ``.github/workflows/lint.yml``).  Run locally with::
 
@@ -64,12 +72,88 @@ def _git_tracked_files(repo_root: Path) -> list[Path]:
     return [Path(line) for line in result.stdout.splitlines() if line.strip()]
 
 
+def _lfs_tracked_paths(repo_root: Path, files: list[Path]) -> set[str]:
+    """Return the subset of ``files`` whose ``filter`` attribute is ``lfs``.
+
+    Uses ``git check-attr --stdin filter`` so the result reflects whatever
+    ``.gitattributes`` declares for each path (including unspecified, in
+    which case the file is NOT considered LFS-tracked).
+    """
+    if not files:
+        return set()
+
+    # `git check-attr -z` uses NUL as the separator on BOTH stdin and
+    # stdout, so the input payload must be NUL-terminated as well.
+    stdin_payload = "\0".join(p.as_posix() for p in files) + "\0"
+    try:
+        result = subprocess.run(
+            ["git", "check-attr", "--stdin", "-z", "filter"],
+            cwd=repo_root,
+            input=stdin_payload,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError:
+        # `git check-attr` failure should never block the size check —
+        # fall back to "nothing is LFS-tracked".
+        return set()
+
+    # The output is a NUL-separated stream of (path, attr, value)
+    # triplets.  We only care about entries where value == "lfs".
+    tokens = result.stdout.split("\0")
+    lfs: set[str] = set()
+    for i in range(0, len(tokens) - 2, 3):
+        path, _attr, value = tokens[i], tokens[i + 1], tokens[i + 2]
+        if value == "lfs":
+            lfs.add(path)
+    return lfs
+
+
+def _lfs_pointer_size(repo_root: Path, rel_path: Path) -> int | None:
+    """Return the size of the LFS pointer blob in the index, or None."""
+    try:
+        result = subprocess.run(
+            ["git", "cat-file", "-s", f":{rel_path.as_posix()}"],
+            cwd=repo_root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError:
+        return None
+    try:
+        return int(result.stdout.strip())
+    except ValueError:
+        return None
+
+
 def _human_bytes(value: int) -> str:
     if value >= 1024 * 1024:
         return f"{value / (1024 * 1024):.1f} MiB"
     if value >= 1024:
         return f"{value / 1024:.1f} KiB"
     return f"{value} B"
+
+
+def _effective_byte_size(
+    rel_path: Path,
+    abs_path: Path,
+    *,
+    is_lfs: bool,
+    repo_root: Path,
+) -> int:
+    """Size used for byte-cap comparisons.
+
+    For LFS-tracked paths this is the in-index pointer blob size (always
+    tiny) rather than the smudged working-tree file size, so a 5 MiB
+    LFS asset doesn't trip the 1 MiB binary cap.
+    """
+    if is_lfs:
+        pointer_size = _lfs_pointer_size(repo_root, rel_path)
+        if pointer_size is not None:
+            return pointer_size
+    return abs_path.stat().st_size
 
 
 def _check(
@@ -82,21 +166,24 @@ def _check(
 ) -> list[str]:
     """Return a list of violation messages (empty when everything is fine)."""
     violations: list[str] = []
+    lfs_paths = _lfs_tracked_paths(repo_root, files)
 
     for rel_path in files:
         abs_path = repo_root / rel_path
         if not abs_path.is_file() or abs_path.is_symlink():
             continue
 
-        size = abs_path.stat().st_size
         posix = rel_path.as_posix()
         suffix = rel_path.suffix.lower()
+        is_lfs = posix in lfs_paths
+        size = _effective_byte_size(rel_path, abs_path, is_lfs=is_lfs, repo_root=repo_root)
 
         if size > max_file_bytes:
             violations.append(
                 f"{posix}: {_human_bytes(size)} exceeds the generic file cap "
                 f"of {_human_bytes(max_file_bytes)}.  Use Git LFS for large "
-                "binary assets."
+                "binary assets (declare the pattern in .gitattributes with "
+                "'filter=lfs')."
             )
             continue
 
