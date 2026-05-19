@@ -84,6 +84,7 @@ select = [
     "C4",   # flake8-comprehensions
     "PIE",  # flake8-pie (misc lints)
     "N",    # pep8-naming — enforce snake_case/PascalCase/UPPER_SNAKE_CASE per PEP 8
+    "C90",  # mccabe — cyclomatic complexity per function (see [tool.ruff.lint.mccabe])
     "RUF",  # ruff-specific rules
 ]
 ignore = [
@@ -91,12 +92,19 @@ ignore = [
     "SIM117", # nested-with: explicit nesting is clearer in some HTTP/transport code paths
 ]
 
+[tool.ruff.lint.mccabe]
+# Cyclomatic-complexity ceiling per function.  15 is the upper bound for
+# "reasonable" complexity at this codebase's size; functions that grow
+# past this need to be broken into helpers (see CLAUDE.md).
+max-complexity = 15
+
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = [
     "B011",  # asserts on False are fine in tests
     "PLR2004", # magic numbers in test fixtures are acceptable
     "N802",  # test function names sometimes mirror tool names (e.g. CamelCase fixtures)
     "N806",  # test fixtures occasionally use UPPER_SNAKE locals to mark constants
+    "C901",  # diagnostic report helpers (e.g. print_report) are linear render code
 ]
 
 [tool.ruff.lint.isort]

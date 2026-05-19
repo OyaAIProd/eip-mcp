@@ -19,6 +19,7 @@ import os
 import sys
 import time
 from collections import deque
+from collections.abc import Callable
 from threading import Lock
 from typing import Any
 
@@ -1164,42 +1165,13 @@ def _tool_result(text: str, *, is_error: bool) -> Any:
 
 
 def _dispatch(name: str, args: dict[str, Any]) -> str:
-    if name == "search_vulnerabilities":
-        return _tool_search(args)
-    elif name == "get_vulnerability":
-        return _tool_get_vuln(args)
-    elif name == "get_exploit_code":
-        return _tool_get_code(args)
-    elif name == "get_exploit_analysis":
-        return _tool_get_exploit_analysis(args)
-    elif name == "get_nuclei_templates":
-        return _tool_get_nuclei(args)
-    elif name == "get_platform_stats":
-        return _tool_stats()
-    elif name == "check_health":
-        return _tool_health()
-    elif name == "search_exploits":
-        return _tool_search_exploits(args)
-    elif name == "list_authors":
-        return _tool_list_authors(args)
-    elif name == "get_author":
-        return _tool_get_author(args)
-    elif name == "list_cwes":
-        return _tool_list_cwes()
-    elif name == "get_cwe":
-        return _tool_get_cwe(args)
-    elif name == "list_vendors":
-        return _tool_list_vendors()
-    elif name == "list_products":
-        return _tool_list_products(args)
-    elif name == "lookup_alt_id":
-        return _tool_lookup_alt_id(args)
-    elif name == "audit_stack":
-        return _tool_audit_stack(args)
-    elif name == "generate_finding":
-        return _tool_generate_finding(args)
-    else:
-        raise ValidationError(f"Unknown tool: {name}")
+    handler_with_args = _TOOLS_WITH_ARGS.get(name)
+    if handler_with_args is not None:
+        return handler_with_args(args)
+    handler_no_args = _TOOLS_NO_ARGS.get(name)
+    if handler_no_args is not None:
+        return handler_no_args()
+    raise ValidationError(f"Unknown tool: {name}")
 
 
 # ---------------------------------------------------------------------------
@@ -1219,47 +1191,63 @@ def _copy_bool_arg(args: dict[str, Any], params: dict[str, Any], key: str) -> No
     params[key] = value
 
 
+# Declarative field spec for _tool_search.  Each entry is
+# (arg_key, params_key, validator, present_check).
+# present_check = "truthy"  → only copy if args.get(key) is truthy
+# present_check = "not_none" → copy if key is present and value is not None
+#                              (lets through 0/0.0/False)
+_VULN_SEARCH_FIELDS: tuple[tuple[str, str, Callable[[Any], Any], str], ...] = (
+    ("query", "q", validators.validate_query, "truthy"),
+    ("severity", "severity", validators.validate_severity, "truthy"),
+    ("vendor", "vendor", validators.validate_vendor, "truthy"),
+    ("product", "product", validators.validate_product, "truthy"),
+    ("ecosystem", "ecosystem", validators.validate_ecosystem, "truthy"),
+    ("cwe", "cwe", validators.validate_cwe, "truthy"),
+    ("score_version", "score_version", validators.validate_score_version, "truthy"),
+    ("date_from", "date_from", validators.validate_date, "truthy"),
+    ("date_to", "date_to", validators.validate_date, "truthy"),
+    ("sort", "sort", validators.validate_sort, "truthy"),
+    ("min_cvss", "min_cvss", validators.validate_cvss, "not_none"),
+    ("min_score", "min_score", validators.validate_cvss, "not_none"),
+    ("min_epss", "min_epss", validators.validate_epss, "not_none"),
+    ("year", "year", validators.validate_year, "not_none"),
+    ("page", "page", validators.validate_page, "not_none"),
+    ("per_page", "per_page", validators.validate_per_page, "not_none"),
+)
+
+_VULN_SEARCH_BOOL_FIELDS: tuple[str, ...] = (
+    "has_exploits",
+    "is_kev",
+    "any_exploited",
+    "ransomware",
+    "has_nuclei",
+)
+
+
+def _apply_field_spec(
+    args: dict[str, Any],
+    params: dict[str, Any],
+    spec: tuple[tuple[str, str, Callable[[Any], Any], str], ...],
+) -> None:
+    """Copy validated args into params per a declarative field spec."""
+    for arg_key, params_key, validator, present_check in spec:
+        if present_check == "truthy":
+            value = args.get(arg_key)
+            if not value:
+                continue
+        else:  # "not_none"
+            if arg_key not in args or args[arg_key] is None:
+                continue
+            value = args[arg_key]
+        params[params_key] = validator(value)
+
+
 def _tool_search(args: dict[str, Any]) -> str:
     params: dict[str, Any] = {}
-    if args.get("query"):
-        params["q"] = validators.validate_query(args["query"])
-    if args.get("severity"):
-        params["severity"] = validators.validate_severity(args["severity"])
-    _copy_bool_arg(args, params, "has_exploits")
-    _copy_bool_arg(args, params, "is_kev")
-    _copy_bool_arg(args, params, "any_exploited")
-    _copy_bool_arg(args, params, "ransomware")
-    _copy_bool_arg(args, params, "has_nuclei")
-    if args.get("vendor"):
-        params["vendor"] = validators.validate_vendor(args["vendor"])
-    if args.get("product"):
-        params["product"] = validators.validate_product(args["product"])
-    if args.get("ecosystem"):
-        params["ecosystem"] = validators.validate_ecosystem(args["ecosystem"])
-    if args.get("cwe"):
-        params["cwe"] = validators.validate_cwe(args["cwe"])
-    if "min_cvss" in args and args["min_cvss"] is not None:
-        params["min_cvss"] = validators.validate_cvss(args["min_cvss"])
-    if "min_score" in args and args["min_score"] is not None:
-        params["min_score"] = validators.validate_cvss(args["min_score"])
-    if args.get("score_version"):
-        params["score_version"] = validators.validate_score_version(args["score_version"])
-    if "min_epss" in args and args["min_epss"] is not None:
-        params["min_epss"] = validators.validate_epss(args["min_epss"])
-    if "year" in args and args["year"] is not None:
-        params["year"] = validators.validate_year(args["year"])
-    if args.get("date_from"):
-        params["date_from"] = validators.validate_date(args["date_from"])
-    if args.get("date_to"):
-        params["date_to"] = validators.validate_date(args["date_to"])
-    if args.get("sort"):
-        params["sort"] = validators.validate_sort(args["sort"])
-    if "page" in args and args["page"] is not None:
-        params["page"] = validators.validate_page(args["page"])
-    if "per_page" in args and args["per_page"] is not None:
-        params["per_page"] = validators.validate_per_page(args["per_page"])
-    else:
-        params["per_page"] = 10
+    _apply_field_spec(args, params, _VULN_SEARCH_FIELDS)
+    for bool_key in _VULN_SEARCH_BOOL_FIELDS:
+        _copy_bool_arg(args, params, bool_key)
+    params.setdefault("per_page", 10)
 
     if not params or all(k in ("per_page", "page") for k in params):
         raise ValidationError("Provide a search query or at least one filter.")
@@ -1342,49 +1330,36 @@ def _tool_health() -> str:
 # ---------------------------------------------------------------------------
 
 
+def _validate_exploit_sort(value: str) -> str:
+    if value not in ("newest", "stars_desc"):
+        raise ValidationError("sort must be 'newest' or 'stars_desc'")
+    return value
+
+
+_EXPLOIT_SEARCH_FIELDS: tuple[tuple[str, str, Callable[[Any], Any], str], ...] = (
+    ("source", "source", validators.validate_source, "truthy"),
+    ("language", "language", validators.validate_language, "truthy"),
+    ("llm_classification", "llm_classification", validators.validate_llm_classification, "truthy"),
+    ("attack_type", "attack_type", validators.validate_attack_type, "truthy"),
+    ("complexity", "complexity", validators.validate_complexity, "truthy"),
+    ("reliability", "reliability", validators.validate_reliability, "truthy"),
+    ("author", "author", validators.validate_query, "truthy"),
+    ("cve", "cve", validators.validate_cve_id, "truthy"),
+    ("vendor", "vendor", validators.validate_vendor, "truthy"),
+    ("product", "product", validators.validate_product, "truthy"),
+    ("sort", "sort", _validate_exploit_sort, "truthy"),
+    ("min_stars", "min_stars", validators.validate_min_stars, "not_none"),
+    ("page", "page", validators.validate_page, "not_none"),
+    ("per_page", "per_page", validators.validate_per_page, "not_none"),
+)
+
+
 def _tool_search_exploits(args: dict[str, Any]) -> str:
     params: dict[str, Any] = {}
-    if args.get("source"):
-        params["source"] = validators.validate_source(args["source"])
-    if args.get("language"):
-        params["language"] = validators.validate_language(args["language"])
-    if args.get("llm_classification"):
-        params["llm_classification"] = validators.validate_llm_classification(args["llm_classification"])
-    if args.get("attack_type"):
-        params["attack_type"] = validators.validate_attack_type(args["attack_type"])
-    if args.get("complexity"):
-        params["complexity"] = validators.validate_complexity(args["complexity"])
-    if args.get("reliability"):
-        params["reliability"] = validators.validate_reliability(args["reliability"])
-    if "requires_auth" in args and args["requires_auth"] is not None:
-        if not isinstance(args["requires_auth"], bool):
-            raise ValidationError("requires_auth must be true or false")
-        params["requires_auth"] = args["requires_auth"]
-    if args.get("author"):
-        params["author"] = validators.validate_query(args["author"])
-    if args.get("min_stars") is not None:
-        params["min_stars"] = validators.validate_min_stars(args["min_stars"])
-    if "has_code" in args and args["has_code"] is not None:
-        if not isinstance(args["has_code"], bool):
-            raise ValidationError("has_code must be true or false")
-        params["has_code"] = args["has_code"]
-    if args.get("cve"):
-        params["cve"] = validators.validate_cve_id(args["cve"])
-    if args.get("vendor"):
-        params["vendor"] = validators.validate_vendor(args["vendor"])
-    if args.get("product"):
-        params["product"] = validators.validate_product(args["product"])
-    if args.get("sort"):
-        s = args["sort"]
-        if s not in ("newest", "stars_desc"):
-            raise ValidationError("sort must be 'newest' or 'stars_desc'")
-        params["sort"] = s
-    if "page" in args and args["page"] is not None:
-        params["page"] = validators.validate_page(args["page"])
-    if args.get("per_page") is not None:
-        params["per_page"] = validators.validate_per_page(args["per_page"])
-    else:
-        params["per_page"] = 10
+    _apply_field_spec(args, params, _EXPLOIT_SEARCH_FIELDS)
+    _copy_bool_arg(args, params, "requires_auth")
+    _copy_bool_arg(args, params, "has_code")
+    params.setdefault("per_page", 10)
 
     if not params or all(k in ("per_page", "page", "sort") for k in params):
         raise ValidationError(
@@ -1534,6 +1509,37 @@ def _pick_main_file(files: list[dict[str, Any]]) -> str | None:
 
 
 # ---------------------------------------------------------------------------
+# Dispatch tables — populated after all _tool_* handlers are defined.
+# Using lookup tables (instead of a long if/elif chain) keeps `_dispatch()`
+# below the cyclomatic-complexity threshold and makes adding a new tool a
+# single-line change.
+# ---------------------------------------------------------------------------
+
+_TOOLS_WITH_ARGS: dict[str, Callable[[dict[str, Any]], str]] = {
+    "search_vulnerabilities": _tool_search,
+    "get_vulnerability": _tool_get_vuln,
+    "get_exploit_code": _tool_get_code,
+    "get_exploit_analysis": _tool_get_exploit_analysis,
+    "get_nuclei_templates": _tool_get_nuclei,
+    "search_exploits": _tool_search_exploits,
+    "list_authors": _tool_list_authors,
+    "get_author": _tool_get_author,
+    "get_cwe": _tool_get_cwe,
+    "list_products": _tool_list_products,
+    "lookup_alt_id": _tool_lookup_alt_id,
+    "audit_stack": _tool_audit_stack,
+    "generate_finding": _tool_generate_finding,
+}
+
+_TOOLS_NO_ARGS: dict[str, Callable[[], str]] = {
+    "get_platform_stats": _tool_stats,
+    "check_health": _tool_health,
+    "list_cwes": _tool_list_cwes,
+    "list_vendors": _tool_list_vendors,
+}
+
+
+# ---------------------------------------------------------------------------
 # Entry point — stdio transport
 # ---------------------------------------------------------------------------
 
@@ -1557,6 +1563,179 @@ async def _run_stdio() -> None:
 # ---------------------------------------------------------------------------
 # Entry point — Streamable HTTP transport (MCP spec 2025-03-26)
 # ---------------------------------------------------------------------------
+
+
+def _parse_csv_env(var: str) -> list[str]:
+    """Parse a comma-separated env var into a list of non-empty entries."""
+    raw = os.environ.get(var, "")
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def _compute_allowed_hosts(host: str, port: int) -> set[str]:
+    """Build the DNS-rebinding allowlist for the HTTP transport.
+
+    The Host header MUST match one of these values.  When binding to all
+    interfaces (0.0.0.0 / ::) the literal bind address is excluded — the
+    user must opt in to remote access via EIP_MCP_ALLOWED_HOSTS.
+    """
+    allowed: set[str] = set()
+    bind_all = host in ("0.0.0.0", "::")
+    if not bind_all:
+        allowed.add(f"{host}:{port}")
+
+    if host in ("127.0.0.1", "localhost", "::1", "0.0.0.0", "::"):
+        allowed.add(f"127.0.0.1:{port}")
+        allowed.add(f"localhost:{port}")
+
+    if host in ("::1", "::"):
+        allowed.add(f"::1:{port}")
+        allowed.add(f"[::1]:{port}")
+
+    for extra in _parse_csv_env("EIP_MCP_ALLOWED_HOSTS"):
+        allowed.add(extra)
+    return allowed
+
+
+def _content_length_exceeds_cap(headers: list[tuple[bytes, bytes]], cap: int) -> bool:
+    """True iff the Content-Length header is present and exceeds the cap."""
+    for key, value in headers:
+        if key == b"content-length":
+            try:
+                return int(value) > cap
+            except (ValueError, TypeError):
+                return False
+    return False
+
+
+async def _drain_remaining_body(message: Any, receive: Any) -> None:
+    """Drain remaining body chunks so the connection stays tidy after a 413."""
+    while message.get("more_body", False):
+        message = await receive()
+        if message.get("type") != "http.request":
+            break
+
+
+async def _buffer_body_within_cap(receive: Any, cap: int) -> tuple[bool, bool, list[bytes], Any | None]:
+    """Read up to `cap` bytes from the ASGI receive channel.
+
+    Returns ``(disconnected, oversize, body_parts, tail_message)``.
+
+    - ``disconnected`` is True when the client sent ``http.disconnect``
+      mid-read.  The caller MUST abort the request without invoking the
+      downstream app — replaying a partial body to the downstream app
+      after the client has gone away can execute a tool call against a
+      vanished requester.
+    - ``oversize`` is True when the buffered body exceeded ``cap``; the
+      caller must send a 413 and not invoke the downstream app.
+    - Otherwise ``body_parts`` plus any ``tail_message`` should be
+      replayed to the downstream app.
+    """
+    body_parts: list[bytes] = []
+    total = 0
+    more_body = True
+    while more_body:
+        message = await receive()
+        mtype = message.get("type")
+        if mtype == "http.disconnect":
+            return True, False, [], None
+        if mtype != "http.request":
+            return False, False, body_parts, message
+        chunk = message.get("body", b"") or b""
+        total += len(chunk)
+        if total > cap:
+            await _drain_remaining_body(message, receive)
+            return False, True, [], None
+        body_parts.append(chunk)
+        more_body = bool(message.get("more_body", False))
+    return False, False, body_parts, None
+
+
+class _BodySizeLimitMiddleware:
+    """ASGI middleware that rejects HTTP requests whose body exceeds a cap.
+
+    Checks Content-Length when present, and enforces the cap for
+    chunked/streamed requests by buffering up to the maximum and
+    rejecting anything larger.
+    """
+
+    def __init__(self, app: Any, *, max_body_bytes: int, too_large_response: Any) -> None:
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+        self.too_large_response = too_large_response
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        if _content_length_exceeds_cap(scope.get("headers", []), self.max_body_bytes):
+            await self.too_large_response(scope, receive, send)
+            return
+
+        method = (scope.get("method") or "").upper()
+        if method not in ("POST", "PUT", "PATCH", "DELETE"):
+            await self.app(scope, receive, send)
+            return
+
+        disconnected, oversize, body_parts, tail_message = await _buffer_body_within_cap(
+            receive, self.max_body_bytes
+        )
+        if disconnected:
+            # Client gave up; do not forward anything downstream.
+            return
+        if oversize:
+            await self.too_large_response(scope, receive, send)
+            return
+
+        if not body_parts and tail_message is None:
+            await self.app(scope, receive, send)
+            return
+
+        buffered = b"".join(body_parts)
+        queue: list[Any] = [{"type": "http.request", "body": buffered, "more_body": False}]
+        if tail_message is not None:
+            queue.append(tail_message)
+
+        async def replay_receive() -> Any:
+            if queue:
+                return queue.pop(0)
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
+
+
+class _ErrorSanitiserMiddleware:
+    """Replace verbose 400/422 error bodies with a generic JSON-RPC error.
+
+    The MCP SDK returns detailed Pydantic validation errors for
+    malformed JSON-RPC messages.  These leak internal class names and
+    framework versions — replace them with a generic message.
+    """
+
+    def __init__(self, app: Any, *, parse_error_response: Any) -> None:
+        self.app = app
+        self.parse_error_response = parse_error_response
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        suppress = False
+        parse_error = self.parse_error_response
+
+        async def send_wrapper(message: Any) -> None:
+            nonlocal suppress
+            mtype = message["type"]
+            if mtype == "http.response.start" and message.get("status", 200) in (400, 422):
+                suppress = True
+                return
+            if mtype == "http.response.body" and suppress:
+                await parse_error(scope, receive, send)
+                return
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
 
 
 def _run_http_server(
@@ -1589,45 +1768,8 @@ def _run_http_server(
         )
         raise SystemExit(1) from exc
 
-    # ------------------------------------------------------------------
-    # DNS-rebinding protection  (MCP spec §Streamable HTTP / Security)
-    #
-    # The Host header MUST match one of the expected values.  The Origin
-    # header (sent by browsers) MUST be in the allow-list when present;
-    # native MCP clients omit it, which is accepted by default.
-    # ------------------------------------------------------------------
-    # NOTE: Binding addresses like 0.0.0.0 / :: mean "all interfaces" and are
-    # not meaningful (or safe) Host header values to allow by default.
-    #
-    # If a user binds to 0.0.0.0/:: and wants remote access, they MUST
-    # explicitly set EIP_MCP_ALLOWED_HOSTS to the hostname/IP clients will use.
-    allowed_hosts: set[str] = set()
-    bind_all = host in ("0.0.0.0", "::")
-    if not bind_all:
-        allowed_hosts.add(f"{host}:{port}")
-
-    # Local convenience aliases when binding to loopback or all interfaces.
-    if host in ("127.0.0.1", "localhost", "::1", "0.0.0.0", "::"):
-        for alias in ("127.0.0.1", "localhost"):
-            allowed_hosts.add(f"{alias}:{port}")
-
-    # IPv6 loopback Host header may be bracketed.
-    if host in ("::1", "::"):
-        allowed_hosts.add(f"::1:{port}")
-        allowed_hosts.add(f"[::1]:{port}")
-
-    extra_hosts = os.environ.get("EIP_MCP_ALLOWED_HOSTS", "")
-    for h in extra_hosts.split(","):
-        h = h.strip()
-        if h:
-            allowed_hosts.add(h)
-
-    allowed_origins: list[str] = []
-    extra_origins = os.environ.get("EIP_MCP_ALLOWED_ORIGINS", "")
-    for o in extra_origins.split(","):
-        o = o.strip()
-        if o:
-            allowed_origins.append(o)
+    allowed_hosts = _compute_allowed_hosts(host, port)
+    allowed_origins = _parse_csv_env("EIP_MCP_ALLOWED_ORIGINS")
 
     security_settings = TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
@@ -1674,134 +1816,14 @@ def _run_http_server(
             )
             yield
 
-    # ------------------------------------------------------------------
-    # Request body size limit (1 MB)
-    # ------------------------------------------------------------------
-    _max_body_bytes = 1_048_576
-
     _body_too_large = JSONResponse(
         {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Request too large"}},
         status_code=413,
     )
-
-    class _BodySizeLimitMiddleware:
-        """Reject HTTP requests whose body exceeds the limit.
-
-        We check Content-Length when present, but also enforce the cap for
-        chunked/streamed requests by buffering up to the maximum and rejecting
-        anything larger.
-        """
-
-        def __init__(self, app: Any) -> None:
-            self.app = app
-
-        async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-            if scope["type"] != "http":
-                await self.app(scope, receive, send)
-                return
-
-            # Fast path: reject based on Content-Length when present.
-            for key, value in scope.get("headers", []):
-                if key == b"content-length":
-                    try:
-                        if int(value) > _max_body_bytes:
-                            await _body_too_large(scope, receive, send)
-                            return
-                    except (ValueError, TypeError):
-                        pass
-                    break
-
-            # Enforce for chunked/streamed requests by buffering up to the cap.
-            body_parts: list[bytes] = []
-            total = 0
-            more_body = True
-            tail_message: Any | None = None
-
-            # Only pre-read when the request might have a body.
-            method = (scope.get("method") or "").upper()
-            if method in ("POST", "PUT", "PATCH", "DELETE"):
-                while more_body:
-                    message = await receive()
-                    mtype = message.get("type")
-
-                    if mtype == "http.disconnect":
-                        return
-                    if mtype != "http.request":
-                        # Unexpected message type; replay it to the downstream app.
-                        tail_message = message
-                        break
-
-                    chunk = message.get("body", b"") or b""
-                    total += len(chunk)
-                    if total > _max_body_bytes:
-                        # Drain the remainder to keep the connection tidy.
-                        while message.get("more_body", False):
-                            message = await receive()
-                            if message.get("type") != "http.request":
-                                break
-                        await _body_too_large(scope, receive, send)
-                        return
-
-                    body_parts.append(chunk)
-                    more_body = bool(message.get("more_body", False))
-
-            if body_parts or tail_message is not None:
-                buffered = b"".join(body_parts)
-                queue: list[Any] = [{"type": "http.request", "body": buffered, "more_body": False}]
-                if tail_message is not None:
-                    queue.append(tail_message)
-
-                async def replay_receive() -> Any:
-                    if queue:
-                        return queue.pop(0)
-                    return await receive()
-
-                await self.app(scope, replay_receive, send)
-                return
-
-            await self.app(scope, receive, send)
-
-    # ------------------------------------------------------------------
-    # Suppress Pydantic/MCP-SDK validation internals in error responses
-    # ------------------------------------------------------------------
     _generic_parse_error = JSONResponse(
         {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Invalid request"}},
         status_code=400,
     )
-
-    class _ErrorSanitiserMiddleware:
-        """Replace verbose 400/422 error bodies with a generic JSON-RPC error.
-
-        The MCP SDK returns detailed Pydantic validation errors for
-        malformed JSON-RPC messages.  These leak internal class names and
-        framework versions — replace them with a generic message.
-        """
-
-        def __init__(self, app: Any) -> None:
-            self.app = app
-
-        async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-            if scope["type"] != "http":
-                await self.app(scope, receive, send)
-                return
-
-            response_started = False
-            status_code = 200
-
-            async def send_wrapper(message: Any) -> None:
-                nonlocal response_started, status_code
-                if message["type"] == "http.response.start":
-                    status_code = message.get("status", 200)
-                    if status_code in (400, 422):
-                        # Suppress — we'll send our own response instead.
-                        response_started = True
-                        return
-                if message["type"] == "http.response.body" and response_started:
-                    await _generic_parse_error(scope, receive, send)
-                    return
-                await send(message)
-
-            await self.app(scope, receive, send_wrapper)
 
     starlette_app = Starlette(
         debug=False,
@@ -1826,7 +1848,11 @@ def _run_http_server(
     )
 
     # Wrap: body-size check → error sanitiser → CORS → Starlette
-    secured_app = _BodySizeLimitMiddleware(_ErrorSanitiserMiddleware(cors_app))
+    secured_app = _BodySizeLimitMiddleware(
+        _ErrorSanitiserMiddleware(cors_app, parse_error_response=_generic_parse_error),
+        max_body_bytes=1_048_576,
+        too_large_response=_body_too_large,
+    )
 
     uvicorn.run(
         secured_app,
