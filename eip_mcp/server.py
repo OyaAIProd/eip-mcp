@@ -1615,12 +1615,20 @@ async def _drain_remaining_body(message: Any, receive: Any) -> None:
             break
 
 
-async def _buffer_body_within_cap(receive: Any, cap: int) -> tuple[bool, list[bytes], Any | None]:
+async def _buffer_body_within_cap(receive: Any, cap: int) -> tuple[bool, bool, list[bytes], Any | None]:
     """Read up to `cap` bytes from the ASGI receive channel.
 
-    Returns (oversize, body_parts, tail_message).  When `oversize` is
-    True the caller must send a 413; otherwise `body_parts` plus any
-    `tail_message` should be replayed to the downstream app.
+    Returns ``(disconnected, oversize, body_parts, tail_message)``.
+
+    - ``disconnected`` is True when the client sent ``http.disconnect``
+      mid-read.  The caller MUST abort the request without invoking the
+      downstream app — replaying a partial body to the downstream app
+      after the client has gone away can execute a tool call against a
+      vanished requester.
+    - ``oversize`` is True when the buffered body exceeded ``cap``; the
+      caller must send a 413 and not invoke the downstream app.
+    - Otherwise ``body_parts`` plus any ``tail_message`` should be
+      replayed to the downstream app.
     """
     body_parts: list[bytes] = []
     total = 0
@@ -1629,17 +1637,17 @@ async def _buffer_body_within_cap(receive: Any, cap: int) -> tuple[bool, list[by
         message = await receive()
         mtype = message.get("type")
         if mtype == "http.disconnect":
-            return False, body_parts, None
+            return True, False, [], None
         if mtype != "http.request":
-            return False, body_parts, message
+            return False, False, body_parts, message
         chunk = message.get("body", b"") or b""
         total += len(chunk)
         if total > cap:
             await _drain_remaining_body(message, receive)
-            return True, [], None
+            return False, True, [], None
         body_parts.append(chunk)
         more_body = bool(message.get("more_body", False))
-    return False, body_parts, None
+    return False, False, body_parts, None
 
 
 class _BodySizeLimitMiddleware:
@@ -1669,7 +1677,12 @@ class _BodySizeLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        oversize, body_parts, tail_message = await _buffer_body_within_cap(receive, self.max_body_bytes)
+        disconnected, oversize, body_parts, tail_message = await _buffer_body_within_cap(
+            receive, self.max_body_bytes
+        )
+        if disconnected:
+            # Client gave up; do not forward anything downstream.
+            return
         if oversize:
             await self.too_large_response(scope, receive, send)
             return
