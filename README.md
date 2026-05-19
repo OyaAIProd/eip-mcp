@@ -288,6 +288,7 @@ After restarting your AI client, you should see 17 tools available. In clients t
 ### Demo
 
 [![asciicast](https://asciinema.org/a/hSVPAlO9qNqQIxug.svg)](https://asciinema.org/a/hSVPAlO9qNqQIxug)
+[![SafeSkill 92/100](https://img.shields.io/badge/SafeSkill-92%2F100_Verified%20Safe-brightgreen)](https://safeskill.dev/scan/exploitintel-eip-mcp)
 
 ### What Questions Can You Ask?
 
