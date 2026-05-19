@@ -1,4 +1,4 @@
-.PHONY: release tag-release build clean check deb pypi pypi-release upload-repo fmt fmt-check lint
+.PHONY: release tag-release build clean check deb pypi pypi-release upload-repo fmt fmt-check lint check-file-sizes
 
 # ── Code formatting ─────────────────────────────────────────────────────────
 #   make fmt        — auto-format eip_mcp/, tests/, scripts/ with ruff
@@ -18,6 +18,12 @@ lint:
 	$(call require,ruff,pip install -e ".[dev]" or pip install ruff)
 	@echo "--- Linting Python sources with ruff"
 	ruff check eip_mcp tests scripts
+
+# ── Repository hygiene ──────────────────────────────────────────────────────
+#   make check-file-sizes — fail if any tracked file is over the size caps
+check-file-sizes:
+	@echo "--- Checking tracked file sizes"
+	python3 scripts/check_file_sizes.py
 
 # ── Dependency checks ────────────────────────────────────────────────────────
 require = $(if $(shell command -v $(1) 2>/dev/null),,$(error "$(1)" not found. $(2)))
