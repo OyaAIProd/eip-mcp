@@ -45,3 +45,16 @@ jobs:
 
       - name: Run mypy
         run: mypy
+
+  large-files:
+    name: large-files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Run large-file size check
+        run: python3 scripts/check_file_sizes.py

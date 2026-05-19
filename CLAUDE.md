@@ -144,6 +144,27 @@ function's complexity — prefer module-level helpers and middleware
 classes over nested definitions when the parent function is close to
 the cap.
 
+### File Size Limits
+
+Tracked file size is enforced by `scripts/check_file_sizes.py`, run on
+every PR by the `large-files` job in `.github/workflows/lint.yml` and
+runnable locally via `make check-file-sizes`.  Three caps apply:
+
+| Cap | Threshold | Rationale |
+|---|---|---|
+| `eip_mcp/`, `tests/`, `scripts/` Python module line count | **2500 lines** | Single-module navigability for humans and AI agents.  Split into responsibility-scoped modules before crossing this. |
+| Any text file (`.py`, `.md`, `.toml`, `.yml`, `.yaml`, `.json`, `.cfg`, `.ini`, `.txt`) byte size | **200 KiB** | Catches accidental commits of API dumps, vendored sources, or fixture blobs. |
+| Any tracked file (any extension) byte size | **1 MiB** | Anything bigger belongs in Git LFS or an external store, not the regular tree. |
+
+`.gitattributes` reserves Git LFS for common binary patterns (`*.png`,
+`*.zip`, `*.deb`, `*.whl`, …) so if a large binary asset ever does
+need to be committed, you can `git lfs install && git lfs track <path>`
+and check it in without breaking the 1 MiB cap.
+
+If a file genuinely needs to be larger, raise the corresponding
+threshold in `scripts/check_file_sizes.py` with a one-line rationale
+in the commit message.
+
 ### Running Tests
 
 Default regression tests:
